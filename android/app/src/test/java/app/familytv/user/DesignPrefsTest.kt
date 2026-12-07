@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@Config(sdk = [34], application = Application::class)
 class DesignPrefsTest {
     private val ctx = ApplicationProvider.getApplicationContext<Context>()
     private fun prefs(name: String) = DesignPrefs(ctx.getSharedPreferences(name, Context.MODE_PRIVATE))
