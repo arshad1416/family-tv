@@ -18,6 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
@@ -114,6 +115,7 @@ internal fun RecordingsShelf(recordings: List<Recording>) {
 }
 
 /** The recordings on Live TV, a row of pills above the lists (like "Recently watched"). */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun RecordingsStrip() {
     val ctx = LocalContext.current
