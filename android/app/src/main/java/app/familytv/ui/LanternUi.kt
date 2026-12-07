@@ -175,7 +175,7 @@ internal fun LanternChannelRow(
         modifier = modifier.fillMaxWidth().height(86.gx), contentAlignment = Alignment.CenterStart,
     ) { focused ->
         Row(Modifier.padding(horizontal = 18.gx), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.gx)) {
-            if (numbers) Text("${c.num}", fontSize = 15.gsp, fontWeight = FontWeight.SemiBold, color = Glass.Dim, maxLines = 1, softWrap = false, modifier = Modifier.width(34.gx))
+            if (numbers) Text("${c.num}", fontSize = 15.gsp, fontWeight = FontWeight.SemiBold, color = Glass.Dim, maxLines = 1, softWrap = false, modifier = Modifier.width(54.gx))
             Box(Modifier.size(52.gx, 36.gx).clip(RoundedCornerShape(8.gx)).background(Color(0xFF12100E)).border(1.dp, Glass.Line, RoundedCornerShape(8.gx)), contentAlignment = Alignment.Center) {
                 if (c.logo != null) AsyncImage(c.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.gx))
             }
