@@ -79,6 +79,14 @@ passwords on a remote, and when a TV goes black the portal tells you why.
   "and", "spiderman" for Spider-Man). Results show the programme, its channel, the day and time, and *Live now*;
   OK plays a live one, and on a later one offers *Go to channel* and *Remind me* (reminders come next). Hidden
   channels, hidden categories, the parental lock and kids viewers apply as for channel search.
+- **Programme reminders:** hold OK on a programme still to come in the guide (the TV guide or the player's guide),
+  or open one from search, and choose *Remind me* (*Cancel reminder* where one is set; a bell marks them in the guide).
+  Two minutes before it starts, a banner on any screen, the player included, says "News starts in 2 min on CBC" with
+  *Switch* and *Dismiss*; it hides itself after 30 seconds and never changes channel by itself (Left and Right move
+  between the buttons, OK presses the lit one, Dismiss to begin with, Back dismisses). The line has one stream, so
+  Switch stops what is playing. With the app closed, a notification opens the app on that channel instead. Settings,
+  *Upcoming reminders*, lists and cancels them. Up to 100, kept on this TV through restarts; the alarm is inexact
+  (no exact-alarm permission) and re-aimed after a restart or an update.
 - **Categories** (next to Home): choose Live TV, Movies or Series, then one of its categories. Each
   section ends with *Adult Content*, which holds the adult categories. It asks for the profile's
   parental PIN, and once it's entered (there or under Settings' *Enter PIN*) it opens without asking

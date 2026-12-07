@@ -3,8 +3,10 @@ package app.familytv.ui
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.lifecycleScope
 import app.familytv.sync.TvLock
 import kotlinx.coroutines.flow.first
@@ -28,6 +30,14 @@ class PlayerActivity : ComponentActivity(), PlayerHost {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         controller = PlayerController(this, intent, this)
         setContentView(controller.root)
+        // The reminder banner floats over the video; it takes no focus, the remote's keys reach it through dispatchKeyEvent.
+        addContentView(
+            ComposeView(this).apply {
+                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                setContent { FamilyTvTheme { ReminderBanner() } }
+            },
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
         controller.backCallbacks.forEach { onBackPressedDispatcher.addCallback(this, it) }
         lifecycleScope.launch { TvLock.message.first { it != null }; finish() }
     }
@@ -35,7 +45,7 @@ class PlayerActivity : ComponentActivity(), PlayerHost {
     // androidx marks this restricted, but overriding the platform method is fine.
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        return exit.onKey(event) || (ready && controller.seekKey(event)) || super.dispatchKeyEvent(event)
+        return onReminderKey(this, event) || exit.onKey(event) || (ready && controller.seekKey(event)) || super.dispatchKeyEvent(event)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =

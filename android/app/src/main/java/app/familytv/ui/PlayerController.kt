@@ -315,7 +315,12 @@ class PlayerController(
             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
             setContent {
                 FamilyTvTheme {
-                    CompositionLocalProvider(LocalFormFactor provides form) { Overlay() }
+                    // The guide's hold-OK menus (reminders) need somewhere to open over the video.
+                    val menus = remember { ItemMenus() }
+                    CompositionLocalProvider(LocalFormFactor provides form, LocalItemMenus provides menus) {
+                        Overlay()
+                        menus.Host()
+                    }
                 }
             }
         }

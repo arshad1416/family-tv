@@ -81,6 +81,7 @@ fun SettingsScreen(vm: MainViewModel, config: DeviceConfig) {
             val left: @Composable () -> Unit = {
                 Section("Viewing") {
                     StreamQualityPanel()
+                    UpcomingRemindersPanel()
                     // Only shown when the portal has Trakt set up.
                     if (config.trakt?.clientId != null) TraktPanel()
                 }
