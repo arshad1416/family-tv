@@ -59,6 +59,8 @@ internal fun LanternLiveBrowser(profile: Profile) {
     FollowFocus(hoverCountry) { if (it != b.c) b.pickCountry(it) }
     // OK on a country moves focus into its channel list, once the list has its rows.
     val toChannels = remember { PageEntry() }
+    // Down from a category goes to the chosen country: by position it skipped the country row for the channel list.
+    val toCountry = remember { PageEntry() }
     var intoList by remember { mutableIntStateOf(0) }
     LaunchedEffect(intoList) {
         if (intoList == 0) return@LaunchedEffect
@@ -72,7 +74,7 @@ internal fun LanternLiveBrowser(profile: Profile) {
             ) {
                 items(b.genres, key = { it }) { x ->
                     val group = if (x.startsWith(GROUP_PREFIX)) b.setup.group(x.removePrefix(GROUP_PREFIX))?.name else null
-                    LanternChip(genreLabel(x, group), x == b.g, { b.pickGenre(x) }, entryPoint(x == b.g), onFocus = { hoverGenre.value = x })
+                    LanternChip(genreLabel(x, group), x == b.g, { b.pickGenre(x) }, entryPoint(x == b.g).focusProperties { down = toCountry.orNearest }, onFocus = { hoverGenre.value = x })
                 }
             }
             if (b.g == ALL && hasNetworks(b.c)) Text("Sort: Networks first", fontSize = 14.gsp, color = Glass.Dim, maxLines = 1)
@@ -86,7 +88,7 @@ internal fun LanternLiveBrowser(profile: Profile) {
                 items(b.countries, key = { it }) { x ->
                     LanternChip(
                         countryLabel(x), x == b.c, { b.pickCountry(x); if ((b.counts[x] ?: 0) > 0) intoList++ },
-                        Modifier.focusProperties { down = toChannels.orNearest }, small = true, onFocus = { hoverCountry.value = x },
+                        Modifier.focusProperties { down = toChannels.orNearest }.then(landing(toCountry, x == b.c)), small = true, onFocus = { hoverCountry.value = x },
                     )
                 }
             }
