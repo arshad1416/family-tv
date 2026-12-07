@@ -79,8 +79,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private const val FAVOURITES = "Favourites"
-private const val ALL = "All Countries"
+internal const val FAVOURITES = "Favourites"
+internal const val ALL = "All Countries"
 private const val TV_GUIDE = "TV guide"
 
 /**
@@ -110,12 +110,35 @@ internal fun LiveTab(vm: MainViewModel, profile: Profile) {
             GuideScreen(vm, profile)
         }
         q.length >= 2 -> ChannelSearch(profile, q, sports = false)
+        Tv.lantern -> LanternLiveBrowser(profile)
         else -> LiveBrowser(profile) { guide = true }
     }
 }
 
+/** What Live TV's pages browse: the genre and country picked, the channels they hold, counts and favourites, for the glass columns and Lantern's chip rows alike. */
+internal class LiveBrowse(
+    val cats: List<CategoryEntity>,
+    val genres: List<String>,
+    val g: String,
+    val group: ChannelGroup?,
+    val countries: List<String>,
+    val c: String?,
+    val counts: Map<String, Int>,
+    val channels: List<ChannelEntity>,
+    val loading: Boolean,
+    val favKeys: Set<String>,
+    val setup: ChannelSetup,
+    private val onGenre: (String) -> Unit,
+    private val onCountry: (String) -> Unit,
+) {
+    /** Picks a genre (and starts again at its first country). */
+    fun pickGenre(x: String) = onGenre(x)
+    fun pickCountry(x: String) = onCountry(x)
+}
+
+/** The genre and country picked on Live TV (kept while another tab is open), or null when the line has no channels. */
 @Composable
-private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
+internal fun rememberLiveBrowse(profile: Profile): LiveBrowse? {
     val ctx = LocalContext.current
     val dao = ctx.app.db.catalog()
     val cats = categories(profile, Kind.LIVE, liveTv = true)
@@ -132,7 +155,7 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
         setup.groups.forEach { add(groupEntry(it)) }
         LiveGenre.entries.forEach { if (byGenre[it] != null) add(it.label) }
     }
-    if (genres.isEmpty()) return EmptyState("No channels on this line.")
+    if (genres.isEmpty()) return null
     var genre by rememberSaveable { mutableStateOf<String?>(null) }
     var country by rememberSaveable { mutableStateOf<String?>(null) }
     val g = chosenGenre(genre, genres)
@@ -168,11 +191,28 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
         }
     }
     val loading = g != FAVOURITES && group == null && (perCategory == null || own == null)
+    return LiveBrowse(cats, genres, g, group, countries, c, counts, channels, loading, favKeys, setup, { genre = it; country = null }, { country = it })
+}
+
+@Composable
+private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
+    val b = rememberLiveBrowse(profile) ?: return EmptyState("No channels on this line.")
+    val cats = b.cats
+    val genres = b.genres
+    val g = b.g
+    val group = b.group
+    val countries = b.countries
+    val c = b.c
+    val counts = b.counts
+    val channels = b.channels
+    val loading = b.loading
+    val favKeys = b.favKeys
+    val setup = b.setup
 
     val hoverGenre = remember { mutableStateOf<String?>(null) }
     val hoverCountry = remember { mutableStateOf<String?>(null) }
-    FollowFocus(hoverGenre) { if (it != g && it != TV_GUIDE) { genre = it; country = null } }
-    FollowFocus(hoverCountry) { if (it != c) country = it }
+    FollowFocus(hoverGenre) { if (it != g && it != TV_GUIDE) b.pickGenre(it) }
+    FollowFocus(hoverCountry) { if (it != c) b.pickCountry(it) }
     // Right from a country goes to the channel list: by position it often went to the top bar's
     // search box instead, which is level with the columns' headings. Left comes back to the chosen country.
     val toChannels = remember { PageEntry() }
@@ -193,7 +233,7 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
                 LazyColumn(Modifier.weight(1f).onFocusChanged { if (!it.hasFocus) hoverGenre.value = null }, verticalArrangement = Arrangement.spacedBy(6.gx), contentPadding = BUBBLE_ROOM) {
                     items(genres, key = { it }) { x ->
                         // Right goes to the chosen country, not whichever sits level with this genre.
-                        GlassRowItem(setup.group(x.removePrefix(GROUP_PREFIX))?.name?.takeIf { x.startsWith(GROUP_PREFIX) } ?: x, x == g, { genre = x; country = null }, entryPoint(x == g).focusProperties { right = toCountry.orNearest }, onFocus = { hoverGenre.value = x })
+                        GlassRowItem(setup.group(x.removePrefix(GROUP_PREFIX))?.name?.takeIf { x.startsWith(GROUP_PREFIX) } ?: x, x == g, { b.pickGenre(x) }, entryPoint(x == g).focusProperties { right = toCountry.orNearest }, onFocus = { hoverGenre.value = x })
                     }
                     item(TV_GUIDE) { GlassRowItem(TV_GUIDE, false, onGuide, onFocus = { hoverGenre.value = TV_GUIDE }) }
                 }
@@ -203,7 +243,7 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
                 LazyColumn(Modifier.weight(1f).onFocusChanged { if (!it.hasFocus) hoverCountry.value = null }, verticalArrangement = Arrangement.spacedBy(6.gx), contentPadding = BUBBLE_ROOM) {
                     items(countries, key = { it }) { x ->
                         GlassRowItem(
-                            x, x == c, { country = x; if ((counts[x] ?: 0) > 0) intoList++ },
+                            x, x == c, { b.pickCountry(x); if ((counts[x] ?: 0) > 0) intoList++ },
                             Modifier.focusProperties { right = if (channels.isEmpty()) FocusRequester.Cancel else toChannels.orNearest }
                                 .then(landing(toCountry, x == c)),
                             count = counts[x], onFocus = { hoverCountry.value = x },
@@ -328,7 +368,7 @@ private const val KEPT_NEWS = "live/news"
  * through its own category); hold OK (or Menu) opens its menu: favourite, hide, groups.
  */
 @Composable
-private fun ChannelBrowser(
+internal fun ChannelBrowser(
     channels: List<ChannelEntity>,
     favKeys: Set<String>,
     modifier: Modifier,
@@ -371,10 +411,12 @@ private fun ChannelBrowser(
     val minute = rememberMinute()
     val from = remember(channels, minute / HALF_HOUR) { System.currentTimeMillis() }
     // Six hours, so the guide box has the next few programmes.
-    val progs = rememberProgrammesNear(channels, rows, from = from, hours = if (side) 3 else 6)
+    val progs = rememberProgrammesNear(channels, rows, from = from, hours = if (side && !Tv.lantern) 3 else 6)
     val preview: @Composable (Modifier) -> Unit = { m -> ChannelPreview(shown, shown?.epgId?.let { progs[it] }.orEmpty(), live = side, video, modifier = m) }
     val list: @Composable (Modifier) -> Unit = { m ->
-        Column(m.glass(RoundedCornerShape(24.gx), Glass.Panel, Glass.PanelLine).onFocusChanged { inList = it.hasFocus }.padding(10.gx)) {
+        // Lantern's rows are cards of their own, on the page rather than in a glass panel.
+        val frame = if (Tv.lantern) m else m.glass(RoundedCornerShape(24.gx), Glass.Panel, Glass.PanelLine)
+        Column(frame.onFocusChanged { inList = it.hasFocus }.padding(if (Tv.lantern) 4.gx else 10.gx)) {
             header?.let { GlassLabel(it) }
             // A new category or country fades its channels in.
             Box(Modifier.arriveFade(channels)) {
@@ -405,7 +447,17 @@ private fun ChannelBrowser(
             }
         }
     }
-    if (side) {
+    if (Tv.lantern) {
+        // Lantern: the list, then the focused channel's picture over its guide and the hint for the remote.
+        Row(modifier.fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(24.gx)) {
+            list(Modifier.weight(1f).fillMaxHeight())
+            Column(Modifier.width(420.gx).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
+                preview(Modifier.fillMaxWidth().height(236.gx))
+                if (shown != null) GuideBox(shown, shown.epgId?.let { progs[it] }.orEmpty(), Modifier.fillMaxWidth().weight(1f).arriveFade(shown, from = 0.35f, rise = false))
+                Text("OK: watch full screen, preview stops first · Hold OK: menu", fontSize = 13.gsp, color = Glass.Dim, maxLines = 2)
+            }
+        }
+    } else if (side) {
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(18.gx)) {
             preview(Modifier.width(520.gx).fillMaxHeight())
             list(Modifier.weight(1f).fillMaxHeight())
@@ -439,19 +491,21 @@ private fun GuideBox(c: ChannelEntity, progs: List<NowNext>, modifier: Modifier)
         val p = now ?: return@LaunchedEffect
         about = ctx.app.db.catalog().programme(p.epgId, p.start)?.description?.takeIf { it.isNotBlank() }
     }
+    val lantern = Tv.lantern
     Column(
-        modifier.glass(RoundedCornerShape(24.gx), Glass.Panel, Glass.PanelLine).padding(horizontal = 18.gx, vertical = 14.gx),
-        verticalArrangement = Arrangement.spacedBy(8.gx),
+        modifier.glass(RoundedCornerShape(if (lantern) 16.gx else 24.gx), Glass.Panel, Glass.PanelLine).padding(horizontal = if (lantern) 20.gx else 18.gx, vertical = if (lantern) 18.gx else 14.gx),
+        verticalArrangement = Arrangement.spacedBy(if (lantern) 10.gx else 8.gx),
     ) {
-        GlassLabel("Guide · ${c.displayName}")
+        if (lantern) LanternEyebrow(if (now != null) "On now · ${time(now.start)} – ${time(now.stop)}" else "Guide · ${c.displayName}")
+        else GlassLabel("Guide · ${c.displayName}")
         if (now == null && next.isEmpty()) {
             Text("No guide for this channel", fontSize = 15.gsp, color = Glass.Dim)
             return@Column
         }
         if (now != null) {
-            Text(now.title, fontSize = 17.gsp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${time(now.start)} – ${time(now.stop)}", fontSize = 15.gsp, color = Glass.Dim)
-            ProgressLine(progress(now.start, now.stop, minute), track = Glass.Line, fill = Glass.Text)
+            Text(now.title, fontSize = if (lantern) 22.gsp else 17.gsp, fontWeight = if (lantern) FontWeight.Bold else FontWeight.SemiBold, fontFamily = HeadingFont, maxLines = if (lantern) 2 else 1, overflow = TextOverflow.Ellipsis)
+            if (!lantern) Text("${time(now.start)} – ${time(now.stop)}", fontSize = 15.gsp, color = Glass.Dim)
+            if (!lantern) ProgressLine(progress(now.start, now.stop, minute), track = Glass.Line, fill = Glass.Text)
             about?.let { Text(it, fontSize = 15.gsp, color = Glass.Soft, maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }
         if (next.isNotEmpty()) {
@@ -489,13 +543,14 @@ private fun ChannelPreview(c: ChannelEntity?, progs: List<NowNext>, live: Boolea
     Column(modifier) {
         // Over the dark art the badge stays light in either look.
         OnDarkArt {
-            Box(Modifier.weight(1f).fillMaxWidth().clip(shape).background(Brush.linearGradient(if (live) listOf(Color(0xFF24533A), Color(0xFF0E1D15)) else listOf(Color(0xFF2A4456), Color(0xFF101A22)))).border(1.dp, Color(0x2EFFFFFF), shape)) {
+            Box(Modifier.weight(1f).fillMaxWidth().clip(shape).background(Brush.linearGradient(if (Tv.lantern) listOf(Color(0xFF27221C), Color(0xFF1C1916)) else if (live) listOf(Color(0xFF24533A), Color(0xFF0E1D15)) else listOf(Color(0xFF2A4456), Color(0xFF101A22)))).border(1.dp, Color(0x2EFFFFFF), shape)) {
                 val art = picture
                 when {
                     art != null -> AsyncImage(art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     c?.logo != null -> AsyncImage(c.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.align(Alignment.Center).fillMaxSize(0.42f))
                 }
                 if (video.active) PreviewVideo(video, Modifier.fillMaxSize().background(Color.Black))
+                if (Tv.lantern && video.active && !live) LanternBadge("LIVE", true, Modifier.padding(12.gx))
                 // Sports: LIVE, REPLAY, UPCOMING or ENDED from the programme on now (backlog item 22); none when nothing is.
                 if (live && c != null) EventStatus.of(progs.onAt(minute)?.title)?.let { status ->
                     Text(
@@ -530,6 +585,7 @@ private fun ChannelRow(
     tag: AirTag? = null,
     onClick: () -> Unit,
 ) {
+    if (Tv.lantern) return LanternChannelRow(c, progs, minute, numbers, favourite, modifier, onFocus, onMenu, tag, onClick)
     FocusBox(onClick = onClick, onLongClick = onMenu, onFocus = onFocus, lift = Lift.Glow, scale = BUBBLE_SCALE, color = Color.Transparent, shape = RoundedCornerShape(14.gx), modifier = modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 12.gx, vertical = 8.gx), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.gx)) {
             if (numbers) Text("${c.num}", fontSize = 15.gsp, color = Glass.Dim, maxLines = 1, softWrap = false, modifier = Modifier.width(54.gx))

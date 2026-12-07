@@ -1,0 +1,91 @@
+package app.familytv.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.tv.material3.Text
+import app.familytv.portal.Profile
+import kotlinx.coroutines.delay
+
+/** A category chip's text: "All countries" for the whole line, a group by its name, the rest as they are. */
+internal fun genreLabel(entry: String, groupName: String?): String = when {
+    entry == ALL -> "All"
+    groupName != null -> groupName
+    else -> entry
+}
+
+/** A country chip's text: the "All Countries" entry (Favourites and groups hold one list) reads "All countries". */
+internal fun countryLabel(entry: String): String = if (entry == ALL) "All countries" else entry
+
+/**
+ * Live TV, Lantern's way: a row of category chips (All, Favourites, your groups, News, Sports, Movies, Kids...), a Country row
+ * under it, then the channel list with the focused channel's picture and guide at its right. It reads what the glass Live
+ * TV does ([rememberLiveBrowse]), keeps Networks first for Canada and the USA, and browses as focus rests on a chip. OK on a
+ * country moves into the list, OK on a channel watches it full screen (the preview stops first).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun LanternLiveBrowser(profile: Profile) {
+    val b = rememberLiveBrowse(profile) ?: return EmptyState("No channels on this line.")
+    val hoverGenre = remember { mutableStateOf<String?>(null) }
+    val hoverCountry = remember { mutableStateOf<String?>(null) }
+    FollowFocus(hoverGenre) { if (it != b.g) b.pickGenre(it) }
+    FollowFocus(hoverCountry) { if (it != b.c) b.pickCountry(it) }
+    // OK on a country moves focus into its channel list, once the list has its rows.
+    val toChannels = remember { PageEntry() }
+    var intoList by remember { mutableIntStateOf(0) }
+    LaunchedEffect(intoList) {
+        if (intoList == 0) return@LaunchedEffect
+        repeat(40) { delay(50); if (toChannels.attached > 0) return@LaunchedEffect toChannels.focus() }
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            LazyRow(
+                Modifier.weight(1f).focusRestorer().onFocusChanged { if (!it.hasFocus) hoverGenre.value = null },
+                horizontalArrangement = Arrangement.spacedBy(12.gx), contentPadding = PaddingValues(horizontal = 6.gx, vertical = 6.gx),
+            ) {
+                items(b.genres, key = { it }) { x ->
+                    val group = if (x.startsWith(GROUP_PREFIX)) b.setup.group(x.removePrefix(GROUP_PREFIX))?.name else null
+                    LanternChip(genreLabel(x, group), x == b.g, { b.pickGenre(x) }, entryPoint(x == b.g), onFocus = { hoverGenre.value = x })
+                }
+            }
+            if (b.g == ALL && hasNetworks(b.c)) Text("Sort: Networks first", fontSize = 14.gsp, color = Glass.Dim, maxLines = 1)
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.gx)) {
+            LanternEyebrow("Country", color = Glass.Dim)
+            LazyRow(
+                Modifier.weight(1f).focusRestorer().onFocusChanged { if (!it.hasFocus) hoverCountry.value = null },
+                horizontalArrangement = Arrangement.spacedBy(12.gx), contentPadding = PaddingValues(horizontal = 6.gx, vertical = 6.gx),
+            ) {
+                items(b.countries, key = { it }) { x ->
+                    LanternChip(
+                        countryLabel(x), x == b.c, { b.pickCountry(x); if ((b.counts[x] ?: 0) > 0) intoList++ },
+                        Modifier.focusProperties { down = toChannels.orNearest }, small = true, onFocus = { hoverCountry.value = x },
+                    )
+                }
+            }
+        }
+        ChannelBrowser(
+            b.channels, b.favKeys, Modifier.weight(1f).fillMaxWidth(), side = false, header = null, loading = b.loading,
+            arrival = toChannels, backTo = profile, inGroup = b.group,
+        )
+    }
+}

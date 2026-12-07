@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -138,6 +141,51 @@ internal fun LanternChannelTile(
         Column(verticalArrangement = Arrangement.spacedBy(2.gx)) {
             Text(now?.title ?: c.displayName, fontSize = 14.gsp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Glass.Text)
             if (now != null) Text(c.displayName, fontSize = 13.gsp, color = Glass.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * One channel in Lantern's list: number, logo, name (with LIVE when a game is on), what's on with its times and how far through
+ * it is, and what's next. The focused row takes the amber ring.
+ */
+@Composable
+internal fun LanternChannelRow(
+    c: ChannelEntity,
+    progs: List<NowNext>,
+    minute: Long,
+    numbers: Boolean,
+    favourite: Boolean,
+    modifier: Modifier,
+    onFocus: () -> Unit,
+    onMenu: () -> Unit,
+    tag: AirTag? = null,
+    onClick: () -> Unit,
+) {
+    val now = progs.firstOrNull { it.start <= minute && it.stop > minute }
+    val next = if (now != null) progs.firstOrNull { it.start >= now.stop } else progs.firstOrNull { it.start > minute }
+    FocusBox(
+        onClick = onClick, onLongClick = onMenu, onFocus = onFocus, scale = 1.01f, color = Glass.Fill, shape = RoundedCornerShape(14.gx),
+        modifier = modifier.fillMaxWidth().height(76.gx), contentAlignment = Alignment.CenterStart,
+    ) { focused ->
+        Row(Modifier.padding(horizontal = 18.gx), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.gx)) {
+            if (numbers) Text("${c.num}", fontSize = 15.gsp, fontWeight = FontWeight.SemiBold, color = Glass.Dim, maxLines = 1, softWrap = false, modifier = Modifier.width(34.gx))
+            Box(Modifier.size(52.gx, 36.gx).clip(RoundedCornerShape(8.gx)).background(Color(0xFF12100E)).border(1.dp, Glass.Line, RoundedCornerShape(8.gx)), contentAlignment = Alignment.Center) {
+                if (c.logo != null) AsyncImage(c.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.gx))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.gx)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.gx)) {
+                    Text(c.displayName, fontSize = 17.gsp, fontWeight = FontWeight.Bold, color = Glass.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (tag == AirTag.Live) LanternBadge("LIVE", true)
+                    else if (tag != null) Text(tag.label.uppercase(), fontSize = 11.gsp, fontWeight = FontWeight.Bold, color = Glass.Dim, maxLines = 1)
+                }
+                if (now != null) {
+                    Text("${now.title} · ${time(now.start)} – ${time(now.stop)}", fontSize = 14.gsp, color = if (focused) Glass.Soft else Glass.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    ProgressLine(progress(now.start, now.stop, minute), height = 4.gx, track = Glass.Line, fill = LanternAmber)
+                }
+            }
+            if (next != null) Text("Next: ${next.title}", fontSize = 13.gsp, color = Glass.Dim, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.width(150.gx))
+            if (favourite) MarkBadge(favourite = true, size = 18.dp)
         }
     }
 }
