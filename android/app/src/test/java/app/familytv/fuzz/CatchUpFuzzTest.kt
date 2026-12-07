@@ -57,7 +57,7 @@ class CatchUpFuzzTest {
     }
 
     @Test fun daylightSavingMovesTheStampByTheGapAndNothingElse() {
-        // Minute by minute across the last changes of clocks: the stamp advances one minute, or jumps by the gap (30 or 60) either way.
+        // Minute by minute across the last changes of clocks: the stamp advances one minute, or, across a change, the minute that passed plus or minus the gap (30 or 60).
         for (tz in listOf("America/Toronto", "Australia/Lord_Howe", "Europe/London", "Asia/Kathmandu")) {
             for (change in ZoneId.of(tz).rules.transitions.takeLast(4)) {
                 val at = change.instant.toEpochMilli()
@@ -68,7 +68,7 @@ class CatchUpFuzzTest {
                     val now = LocalDateTime.parse(stamp, stampFormat)
                     previous?.let { p ->
                         val step = java.time.Duration.between(p, now).toMinutes()
-                        assertTrue("$tz at $m: stamp moved $step minutes", step == 1L || step == 30L || step == 60L || step == -30L || step == -60L)
+                        assertTrue("$tz at $m: stamp moved $step minutes", step == 1L || step == 31L || step == 61L || step == -29L || step == -59L)
                     }
                     previous = now
                 }
