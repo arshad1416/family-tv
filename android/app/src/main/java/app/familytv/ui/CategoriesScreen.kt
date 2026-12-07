@@ -173,7 +173,8 @@ internal suspend fun sportsNow(app: FamilyTvApp, dao: CatalogDao, categories: Li
         }
         spots[ch] = spot
     }
-    return groupBySportNow(picked, channels) { ch, _ -> spots[ch] }
+    val until = onAir.values.mapNotNull { it.stop.takeIf { stop -> stop > now } }.minOrNull()
+    return groupBySportNow(picked, channels) { ch, _ -> spots[ch] }.copy(until = until)
 }
 
 private class Tile(val label: String, val icon: ImageVector? = null, val onClick: () -> Unit)

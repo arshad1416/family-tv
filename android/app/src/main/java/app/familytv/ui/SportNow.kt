@@ -33,6 +33,15 @@ object SportNow {
     /** A genre of just "Football" is the NFL in North American guides and soccer elsewhere: let Jev decide. */
     private val SOCCER_SURE = Regex("""SOCCER|ASSOCIATION|F[UÚ]TBOL|FUTEBOL|CALCIO""", RegexOption.IGNORE_CASE)
 
+    /** Words that name soccer abroad but other sports in North American guides: a title needs more than these. */
+    private val AMBIGUOUS_SOCCER = Regex(
+        """\b(FOOTBALL|CHAMPIONS|CHAMPIONSHIP|NATIONAL LEAGUE|COPA|LIGA|LEAGUE ONE|LEAGUE TWO)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** "LA LIGA"/"LaLiga" is sure soccer even though "LIGA" alone is not. */
+    private val LA_LIGA = Regex("""\bLA ?LIGA\b""", RegexOption.IGNORE_CASE)
+
     private val LIVE = Regex("""\bLIVE\b|\bEN DIRECT\b|\bEN VIVO\b|\bAO VIVO\b""", RegexOption.IGNORE_CASE)
     private val REPLAY = Regex(
         """\b(REPLAY|ENCORE|CLASSICS?|RE-?AIR|RERUN|REWIND|FROM THE VAULT|DELAYED|TAPE DELAY)\b|\(R\)""",
@@ -50,10 +59,15 @@ object SportNow {
         val g = genres.orEmpty()
         val game = MATCHUP.containsMatchIn(title)
         if (!game && (SHOW.containsMatchIn(title) || SHOW_GENRE.containsMatchIn(g))) return Sport.Shows
-        Sport.match(title)?.let { return it }
+        val fromTitle = Sport.match(title)
+        if (fromTitle != null && (fromTitle != Sport.Soccer || soccerSureTitle(title))) return fromTitle
         val fromGenre = Sport.match(g) ?: return null
         return fromGenre.takeUnless { it == Sport.Soccer && !SOCCER_SURE.containsMatchIn(g) }
     }
+
+    /** The title still names soccer once its words that mean other sports in North American guides are gone. */
+    private fun soccerSureTitle(title: String): Boolean =
+        Sport.Soccer.regex!!.containsMatchIn(AMBIGUOUS_SOCCER.replace(LA_LIGA.replace(title, "LALIGA"), " "))
 
     /** Whether a programme with this title is worth sending to Jev. */
     fun askable(title: String): Boolean = title.trim().length >= 3 && !NO_INFO.matches(title)

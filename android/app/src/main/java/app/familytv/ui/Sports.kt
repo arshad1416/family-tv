@@ -2,6 +2,10 @@ package app.familytv.ui
 
 import app.familytv.data.CategoryEntity
 import app.familytv.data.ChannelEntity
+import app.familytv.data.Names
+
+/** How long the Sports tab waits before sorting again when nothing in the guide ends sooner. */
+internal const val RESORT_MS = 15 * 60_000L
 
 /**
  * The sports in Categories > Sports, in the order their tiles show. A live channel goes under the
@@ -11,7 +15,7 @@ import app.familytv.data.ChannelEntity
  */
 enum class Sport(val label: String, pattern: String?) {
     Hockey("Hockey", """\b(NHL|HOCKEY|WHL|OHL|AHL|QMJHL|LHJMQ|KHL|SHL|HNIC|STANLEY CUP)\b"""),
-    AmericanFootball("Football (NFL & CFL)", """\b(NFL|CFL|NCAAF|XFL|UFL|AMERICAN FOOTBALL|COLLEGE FOOTBALL|RED ?ZONE|SUPER BOWL|GREY CUP)\b"""),
+    AmericanFootball("Football (NFL & CFL)", """\b(NFL|CFL|NCAAF|XFL|UFL|AMERICAN FOOTBALL|COLLEGE FOOTBALL|NIGHT FOOTBALL|RED ?ZONE|SUPER BOWL|GREY CUP)\b"""),
     Soccer(
         "Soccer",
         """⚽|\b(SOCCER|FOOTBALL|F[UÚ]TBOL|FUTEBOL|FU(SS|ẞ|ß)BALL|CALCIO|EPL|PREMIER LEAGUE|LA ?LIGA|LIGA|LIGUE ?1|SERIE [ABC]|BUNDESLIGA|MLS|UEFA|FIFA|""" +
@@ -77,8 +81,52 @@ enum class Sport(val label: String, pattern: String?) {
 fun groupBySport(categories: List<CategoryEntity>, channels: List<ChannelEntity>): Map<Sport, List<ChannelEntity>> =
     groupBySportNow(categories, channels) { ch, category -> Sport.of(ch.name, category)?.let { SportSpot(it) } }.bySport
 
-/** The Sports tab's channels by sport, and the Live or Replay tag of each tagged one ("sourceId/streamId"). */
-data class SportGroups(val bySport: Map<Sport, List<ChannelEntity>>, val tags: Map<String, AirTag>)
+/**
+ * The Sports tab's channels by sport, the Live or Replay tag of each tagged one ("sourceId/streamId"),
+ * and [until], the stop of the soonest-ending on-air programme after now (sorts again then).
+ */
+data class SportGroups(val bySport: Map<Sport, List<ChannelEntity>>, val tags: Map<String, AirTag>, val until: Long? = null)
+
+/** How long to wait before sorting again: just after [until], but never sooner than a minute or later than [RESORT_MS]. */
+internal fun resortDelay(until: Long?, now: Long): Long = until?.let { (it - now + 5_000).coerceIn(60_000, RESORT_MS) } ?: RESORT_MS
+
+/** The big sports networks, in the order their channels lead a sport's list (as [networksFirst] does by country). */
+private val SPORT_NETWORKS: List<Regex> = listOf(
+    "ESPN",
+    "TSN",
+    "SPORTSNET|SN(?=\\d|\\s|$)",
+    "CBS ?SPORTS|CBSSN",
+    "NBC ?SPORTS|NBCSN",
+    "FOX ?SPORTS|FS\\d",
+    "TNT\\b",
+    "BEIN\\b",
+).map { Regex("""^\W*(?:$it)""", RegexOption.IGNORE_CASE) }
+
+/** PPV and event channels go after everything else, however they are named. */
+private val EVENT_OR_PPV = Regex("""\b(PPV|EVENTS?)\b""", RegexOption.IGNORE_CASE)
+
+/** Rank of a channel that is not a big network and not an event: keeps its place in the list. */
+private const val REST = 100
+
+/** [channels] with the big networks first, each network's channels together in name order, the rest in place, events last. */
+private fun networksThenEvents(channels: List<ChannelEntity>, names: Map<Pair<String, String>, String>): List<ChannelEntity> {
+    val byName = Comparator<ChannelEntity> { a, b -> String.CASE_INSENSITIVE_ORDER.compare(Names.channel(a.name), Names.channel(b.name)) }
+    fun rank(c: ChannelEntity): Int {
+        val name = Names.channel(c.name)
+        if (EVENT_OR_PPV.containsMatchIn(name) || EVENT_OR_PPV.containsMatchIn(names[c.sourceId to c.categoryId].orEmpty())) return Int.MAX_VALUE
+        val i = SPORT_NETWORKS.indexOfFirst { it.containsMatchIn(name) }
+        return if (i >= 0) i else REST
+    }
+    return channels.sortedWith { a, b ->
+        val ra = rank(a)
+        val rb = rank(b)
+        when {
+            ra != rb -> ra.compareTo(rb)
+            ra == Int.MAX_VALUE || ra == REST -> 0
+            else -> byName.compare(a, b)
+        }
+    }
+}
 
 /** Like [groupBySport], with [spot] deciding each channel's sport and tag (null leaves it out). */
 fun groupBySportNow(
@@ -97,5 +145,5 @@ fun groupBySportNow(
             out.getOrPut(s.sport) { mutableListOf() }.add(ch)
             s.tag?.let { tags["${ch.sourceId}/${ch.streamId}"] = it }
         }
-    return SportGroups(out, tags)
+    return SportGroups(out.mapValues { (_, list) -> networksThenEvents(list, names) }, tags)
 }

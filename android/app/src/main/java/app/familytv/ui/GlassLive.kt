@@ -795,8 +795,9 @@ internal fun SportsTab(profile: Profile) {
     // Sorted by what's on now; again every quarter hour while the tab is open, as games start and end.
     LaunchedEffect(cats) {
         while (true) {
-            sorted = withContext(Dispatchers.IO) { sportsNow(app, dao, cats) }
-            delay(RESORT_MS)
+            val next = withContext(Dispatchers.IO) { sportsNow(app, dao, cats) }
+            sorted = next
+            delay(resortDelay(next.until, System.currentTimeMillis()))
         }
     }
     val g = sorted?.bySport ?: return EmptyState("Finding the sports channels…")
@@ -858,7 +859,6 @@ private const val LIVE_HINT = "OK: watch full screen, preview stops first · Hol
 private const val SPORTS_HINT = "OK: watch full screen, preview stops first · Only the focused game previews"
 private const val ALL_SPORTS = "ALL"
 private const val HALF_HOUR = 30 * 60_000L
-private const val RESORT_MS = 15 * 60_000L
 private const val TIMELINE = 2 * 60 * 60_000L
 
 /** Which way a remote key pages a channel list: -1 up (Channel up, Page up, Rewind), 1 down (Channel down, Page down, Fast forward), null for any other key. */

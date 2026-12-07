@@ -50,7 +50,6 @@ import kotlinx.coroutines.withContext
 private const val ON_NOW_MAX = 8
 private const val SPORTS_MAX = 12
 private const val HALF_HOUR_MS = 30 * 60_000L
-private const val RESORT_MS = 15 * 60_000L
 
 /** The width of a poster on Lantern's boards. */
 internal val LanternPoster: Dp @Composable get() = if (LocalBigTiles.current) 170.gx else 140.gx
@@ -225,8 +224,9 @@ internal fun rememberLiveSports(profile: Profile, setup: ChannelSetup): List<Cha
     var sorted by remember { mutableStateOf<SportGroups?>(null) }
     LaunchedEffect(cats) {
         while (true) {
-            sorted = withContext(Dispatchers.IO) { sportsNow(app, dao, cats) }
-            delay(RESORT_MS)
+            val next = withContext(Dispatchers.IO) { sportsNow(app, dao, cats) }
+            sorted = next
+            delay(resortDelay(next.until, System.currentTimeMillis()))
         }
     }
     val groups = sorted ?: return emptyList()

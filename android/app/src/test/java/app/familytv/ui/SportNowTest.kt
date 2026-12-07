@@ -75,6 +75,33 @@ class SportNowTest {
     }
 
     @Test
+    fun ambiguousSoccerTitlesFallThroughToTheGenre() {
+        assertNull(SportNow.byRules("Champions Classic: Kentucky vs. Michigan State", null))
+        assertEquals(Sport.Basketball, SportNow.byRules("Champions Classic: Kentucky vs. Michigan State", "Basketball"))
+        assertNull(SportNow.byRules("SEC Championship: Georgia vs. Alabama", null))
+        assertEquals(Sport.AmericanFootball, SportNow.byRules("Sunday Night Football: Chiefs at Bills", null))
+        assertEquals(Sport.Soccer, SportNow.byRules("Premier League: Arsenal v Chelsea", null))
+        assertEquals(Sport.Soccer, SportNow.byRules("LaLiga: Real Madrid vs Barcelona", null))
+    }
+
+    @Test
+    fun soccerPickedOnlyHoldsChannelsShowingSoccer() {
+        assertEquals(
+            SportSpot(Sport.Basketball),
+            SportNow.place("beIN Sports Soccer", "AR| BEIN SPORTS ⚽", on("Lakers @ Celtics", "Basketball"), null),
+        )
+    }
+
+    @Test
+    fun resortDelayFollowsTheNextProgramme() {
+        val now = 1_000_000L
+        assertEquals(15 * 60_000L, resortDelay(null, now))
+        assertEquals(60_000L, resortDelay(now + 10_000, now))
+        assertEquals(5 * 60_000L + 5_000L, resortDelay(now + 5 * 60_000, now))
+        assertEquals(15 * 60_000L, resortDelay(now + 2 * 60 * 60_000L, now))
+    }
+
+    @Test
     fun askableSkipsEmptyGuideEntries() {
         assertTrue(SportNow.askable("Leafs at Habs"))
         listOf("No Information", "TBA", " ", "Off Air").forEach { assertFalse(it, SportNow.askable(it)) }

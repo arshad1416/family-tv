@@ -8,6 +8,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
@@ -169,5 +170,31 @@ class ClassicSettingsFocusTest {
         rule.waitUntil(5_000) { focused()?.let { !it.typing() && it.text() == "Name" } == true }
         press(Key.DirectionDown)
         assertTrue(focused()!!.text(), focused()!!.text().contains("Add"))
+    }
+
+    @Test
+    fun okOnNewGroupPutsFocusInTheNameBox() {
+        settings()
+        rule.onNode(hasText("New group") and isFocusable()).requestFocus()
+        rule.waitForIdle()
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        val field = focused()
+        assertEquals("New group then OK", "Name", field?.text())
+        assertFalse("The name box starts typing by itself", field!!.typing())
+    }
+
+    @Test
+    fun cancelFromNewGroupReturnsToNewGroup() {
+        settings()
+        rule.onNode(hasText("New group") and isFocusable()).requestFocus()
+        rule.waitForIdle()
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        press(Key.DirectionDown)
+        assertEquals("Down from the name box", "Cancel", focused()?.text())
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        assertEquals("Cancel then focus", "New group", focused()?.text())
     }
 }
