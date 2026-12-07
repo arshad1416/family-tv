@@ -5,9 +5,12 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -50,11 +53,14 @@ class ClassicSettingsFocusTest {
     fun classic() {
         app.glassPrefs.setDesign(Design.CLASSIC)
         Tv.design = Design.CLASSIC
+    }
+
+    private fun settings(profile: Profile = Profile(parentalPin = "1234")) {
         rule.setContent {
             Column {
                 // Stands in for the top bar the page sits under.
                 TvButton("Top bar", {})
-                SettingsScreen(MainViewModel(app), DeviceConfig(paired = true, profile = Profile()))
+                SettingsScreen(MainViewModel(app), DeviceConfig(paired = true, profile = profile))
             }
         }
         rule.waitUntilAtLeastOneExists(hasText("Who's watching"), 10_000)
@@ -96,6 +102,7 @@ class ClassicSettingsFocusTest {
 
     @Test
     fun downWalksFromTheLookToTheLastSettingAndUpComesBack() {
+        settings()
         rule.onNode(hasText("Top bar")).requestFocus()
         rule.waitForIdle()
         val down = walk(Key.DirectionDown)
@@ -117,7 +124,42 @@ class ClassicSettingsFocusTest {
     }
 
     @Test
+    fun theFirstSettingsAfterSwitchingToClassicLandsOnClassic() {
+        app.glassPrefs.setDesign(Design.LANTERN)
+        Tv.design = Design.LANTERN
+        rule.setContent { HomeScreen(MainViewModel(app), DeviceConfig(paired = true, profile = Profile())) }
+        rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("Live TV"), 20_000)
+        // Choosing Classic in Settings recomposes the app into Classic and lands on its Home.
+        rule.runOnUiThread { app.glassPrefs.setDesign(Design.CLASSIC) }
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Settings"), 20_000)
+        rule.waitForIdle()
+        val gear = rule.onNode(hasContentDescription("Settings") and hasClickAction())
+        gear.requestFocus()
+        gear.performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Who's watching"), 20_000)
+        rule.waitForIdle()
+        press(Key.DirectionDown)
+        assertTrue("Down from the gear", focused()?.text().orEmpty().contains("Sports"))
+        press(Key.DirectionDown)
+        assertTrue(focused()?.text().orEmpty(), focused()?.text().orEmpty().contains("Classic"))
+        press(Key.DirectionDown)
+        assertTrue(focused()?.text().orEmpty(), focused()?.text().orEmpty().contains("Lantern"))
+    }
+
+    @Test
+    fun downFromTheNameReachesAddThenAddAsKids() {
+        settings()
+        rule.onNode(hasText("Name") and androidx.compose.ui.test.isFocusable()).requestFocus()
+        rule.waitForIdle()
+        press(Key.DirectionDown)
+        assertEquals("Name then Down", "Add", focused()?.text())
+        press(Key.DirectionDown)
+        assertEquals("Add then Down", "Add as kids", focused()?.text())
+    }
+
+    @Test
     fun okTypesTheNameAndBackLeavesWithoutTrappingFocus() {
+        settings()
         rule.onNode(hasText("Name") and androidx.compose.ui.test.isFocusable()).requestFocus()
         rule.waitForIdle()
         assertFalse(focused()!!.typing())
