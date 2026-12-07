@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
@@ -77,9 +78,10 @@ fun SettingsScreen(vm: MainViewModel, config: DeviceConfig) {
     // it was opened from rather than letting the next press start again at the top of Settings.
     val menuOpen = LocalItemMenus.current.open != null
     LaunchedEffect(menuOpen) { if (!menuOpen) { delay(50); memory.restore() } }
-    // The four sections, each a few related panels: Classic lays them out in two columns, Lantern lists them at the left with the open one at the right.
-    val viewing: @Composable () -> Unit = {
-        DesignPanel()
+    // The sections, each a few related panels. Lantern lists them at the left with the open one at the right;
+    // Classic puts them in one column, so Up and Down walk every setting in order.
+    val look: @Composable () -> Unit = { DesignPanel() }
+    val viewingOptions: @Composable () -> Unit = {
         StreamQualityPanel()
         NextEpisodePanel()
         LivePreviewsPanel()
@@ -88,6 +90,7 @@ fun SettingsScreen(vm: MainViewModel, config: DeviceConfig) {
         // Only shown when the portal has Trakt set up.
         if (config.trakt?.clientId != null) TraktPanel()
     }
+    val viewing: @Composable () -> Unit = { look(); viewingOptions() }
     val channels: @Composable () -> Unit = {
         ChannelListsPanel(vm)
         PackageSorterPanel(profile)
@@ -112,22 +115,16 @@ fun SettingsScreen(vm: MainViewModel, config: DeviceConfig) {
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             PageTitle("Settings", bottom = 18.dp)
-            // Short sections; on a TV in two columns of about the same length, on phones and tablets in one.
-            val left: @Composable () -> Unit = {
-                Section("Viewing", viewing)
-                Section("Channels and categories", channels)
-            }
-            val right: @Composable () -> Unit = {
-                Section("Viewers and PIN", viewers)
+            // One column, not two: Down from a panel in one column used to land in the other, skipping settings
+            // (the look itself among them). The look and everyday options come first; the sections that ask for
+            // a name (Channel groups, Who's watching) come last.
+            val touch = LocalFormFactor.current.touch
+            Column(Modifier.widthIn(max = if (touch) 640.dp else 860.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Section("Look", look)
+                Section("Viewing", viewingOptions)
                 Section("This TV", thisTv)
-            }
-            if (LocalFormFactor.current.touch) {
-                Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) { left(); right() }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) { left() }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) { right() }
-                }
+                Section("Channels and categories", channels)
+                Section("Viewers and PIN", viewers)
             }
             Spacer(Modifier.height(32.dp))
         }
@@ -408,14 +405,53 @@ private fun ViewersPanel(profile: Profile?) {
     }
 }
 
-/** A viewer's name: OK types with the TV's keyboard; Done, Up or Down moves on, as do Left and Right past either end of the text. */
+/**
+ * A name to type, e.g. a viewer's. On a TV it rests as a box: focusing a text field brings up the TV's
+ * keyboard at once, and the remote's arrows then move around the keyboard, so Down could never get past
+ * it. OK opens the field to type in; Done, Back, Up or Down closes it again, the last two moving on, as do
+ * Left and Right past either end of the text. Touch screens type straight into the field.
+ */
 @Composable
 internal fun NameField(value: String, modifier: Modifier, onValue: (String) -> Unit) {
+    if (LocalFormFactor.current.touch) return TypingField(value, modifier, onValue, onLeave = { _, _ -> })
+    var editing by remember { mutableStateOf(false) }
+    val box = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    // The box stays put while the field opens over it, so focus always has somewhere to be: it moves to
+    // the field once that's there, and back to the box before the field goes.
+    Box(modifier) {
+        FocusBox(
+            onClick = { editing = true }, modifier = Modifier.width(320.dp).focusRequester(box),
+            color = Tv.Raised, shape = RoundedCornerShape(24.dp),
+        ) {
+            Text(value.ifEmpty { "Name" }, Modifier.padding(horizontal = 18.dp, vertical = 10.dp), fontSize = 17.sp, color = if (value.isEmpty()) Tv.Muted else Tv.Text, maxLines = 1)
+        }
+        if (editing) {
+            TypingField(value, Modifier, onValue, open = true, onLeave = { dir, stay ->
+                if (stay) runCatching { box.requestFocus() }
+                editing = false
+                if (stay) dir?.let { focusManager.moveFocus(it) }
+            })
+        }
+    }
+}
+
+/**
+ * The text field itself. [onLeave] gets the arrow that left it (null for Done or Back) and whether focus is
+ * still here to hand on, rather than gone elsewhere already. [open] takes focus (and so the keyboard) at once.
+ */
+@Composable
+private fun TypingField(value: String, modifier: Modifier, onValue: (String) -> Unit, onLeave: (FocusDirection?, Boolean) -> Unit, open: Boolean = false) {
+    val focusManager = LocalFocusManager.current
+    val touch = LocalFormFactor.current.touch
     var focused by remember { mutableStateOf(false) }
+    var hadFocus by remember { mutableStateOf(false) }
+    val me = remember { FocusRequester() }
+    if (open) LaunchedEffect(Unit) { withFrameNanos { }; runCatching { me.requestFocus() } }
     // Kept as a TextFieldValue so the arrows know where the cursor is.
-    var field by remember { mutableStateOf(TextFieldValue(value)) }
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    fun move(dir: FocusDirection?) { if (touch) dir?.let { focusManager.moveFocus(it) } else onLeave(dir, true) }
     BasicTextField(
         value = field,
         onValueChange = { field = it; if (it.text != value) onValue(it.text) },
@@ -423,9 +459,14 @@ internal fun NameField(value: String, modifier: Modifier, onValue: (String) -> U
         textStyle = TextStyle(color = Tv.Text, fontSize = 17.sp),
         cursorBrush = SolidColor(Tv.Accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { focusManager.moveFocus(FocusDirection.Down) }),
-        modifier = modifier.width(320.dp).onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { e ->
+        keyboardActions = KeyboardActions(onDone = { move(if (touch) FocusDirection.Down else null) }),
+        modifier = modifier.width(320.dp).focusRequester(me).onFocusChanged {
+            focused = it.isFocused
+            // Typing ends however focus left, so the box comes back.
+            if (it.isFocused) hadFocus = true else if (hadFocus && !touch) { hadFocus = false; onLeave(null, false) }
+        }.onPreviewKeyEvent { e ->
             val cursor = field.selection.takeIf { it.collapsed }?.start
+            val back = !touch && (e.key == Key.Back || e.key == Key.Escape)
             val dir = when (e.key) {
                 Key.DirectionUp -> FocusDirection.Up
                 Key.DirectionDown -> FocusDirection.Down
@@ -433,8 +474,9 @@ internal fun NameField(value: String, modifier: Modifier, onValue: (String) -> U
                 Key.DirectionRight -> FocusDirection.Right.takeIf { cursor == field.text.length }
                 else -> null
             }
-            if (dir != null && e.type == KeyEventType.KeyDown) focusManager.moveFocus(dir)
-            dir != null
+            if ((dir != null || back) && e.type == KeyEventType.KeyUp && back) { hadFocus = false; move(null) }
+            if (dir != null && e.type == KeyEventType.KeyDown) { hadFocus = false; move(dir) }
+            dir != null || back
         },
         decorationBox = { inner ->
             val shape = RoundedCornerShape(24.dp)
