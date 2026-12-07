@@ -8,7 +8,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 cargo fetch --locked
 cargo test --locked --no-run
 sudo=""; [[ "$(id -u)" -eq 0 ]] || sudo="sudo -E"
-exec $sudo env "PATH=$PATH" RD_UID="$(id -u)" RD_GID="$(id -g)" unshare --net -- bash -euo pipefail -c '
+# sudo resets HOME, and rustup and cargo find their toolchain and fetched crates through it.
+exec $sudo env "PATH=$PATH" "HOME=$HOME" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" RD_UID="$(id -u)" RD_GID="$(id -g)" unshare --net -- bash -euo pipefail -c '
   ip link set dev lo up
   # A fresh namespace must hold exactly loopback and no route out.
   [[ "$(ip -o link show | wc -l)" -eq 1 ]] && ip -o link show dev lo >/dev/null
