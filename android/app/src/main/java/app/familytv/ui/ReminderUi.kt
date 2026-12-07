@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import app.familytv.FamilyTvApp
 import app.familytv.app
 import app.familytv.data.ChannelEntity
 import app.familytv.data.displayName
@@ -23,7 +24,8 @@ import kotlinx.coroutines.launch
 /** The ids ([Reminder.id]) of the reminders set, again after each change: what the guide marks with a bell. */
 @Composable
 internal fun rememberReminderIds(): Set<String> {
-    val reminders = LocalContext.current.app.reminders
+    // Previews and tests that host a bare Application have no reminders to mark.
+    val reminders = (LocalContext.current.applicationContext as? FamilyTvApp)?.reminders ?: return emptySet()
     val tick by reminders.changes.collectAsState()
     return remember(tick) { reminders.all().mapTo(HashSet()) { it.id } }
 }
