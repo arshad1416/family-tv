@@ -32,11 +32,14 @@ import app.familytv.user.Favourites
 import app.familytv.ui.Tv
 import app.familytv.user.GlassPrefs
 import app.familytv.user.LastChannels
+import app.familytv.recording.RecordingAlarms
+import app.familytv.recording.Recordings
 import app.familytv.reminders.ReminderAlarms
 import app.familytv.reminders.ReminderWatcher
 import app.familytv.user.MyCategoryOrder
 import app.familytv.user.Reminders
 import app.familytv.user.SharedProgress
+import app.familytv.user.SharedState
 import app.familytv.user.UserDb
 import app.familytv.user.Viewers
 import app.familytv.user.QualityPrefs
@@ -63,6 +66,7 @@ class FamilyTvApp : Application(), ImageLoaderFactory {
     val extras by lazy { MediaExtras(this) }
     val watched by lazy { WatchedMarks(this) }
     val sharedProgress by lazy { SharedProgress(this) }
+    val sharedState by lazy { SharedState(this) }
     val newEpisodes by lazy { NewEpisodes(this) }
     val myCategoryOrder by lazy { MyCategoryOrder(this) }
     /** Settings' Stream quality for Live TV, Movies and Series. */
@@ -76,6 +80,9 @@ class FamilyTvApp : Application(), ImageLoaderFactory {
     val viewers by lazy { Viewers(this) }
     /** Programme reminders set on this TV, and the banner that announces them ([ReminderWatcher]). */
     val reminders by lazy { Reminders(this) }
+
+    /** Recordings: scheduled, running and finished ([RecordingService] writes the files). */
+    val recordings by lazy { Recordings(this) }
     val reminderWatcher by lazy { ReminderWatcher(this) }
     val channelLists by lazy { ChannelLists(this, viewers) }
     /** TMDB's most-voted films and shows, for the order of search results. */
@@ -118,6 +125,9 @@ class FamilyTvApp : Application(), ImageLoaderFactory {
         // The look (Classic or Lantern): read now so the first frame is right, then followed so a Settings switch applies at once.
         Tv.design = glassPrefs.design.value
         scope.launch { glassPrefs.design.collect { Tv.design = it } }
+        // A recording left running by a closed process is over; scheduled ones are aimed again.
+        scope.launch { recordings.settleInterrupted(); RecordingAlarms.arm(this@FamilyTvApp) }
+        sharedState.watch()
         // Background check-in while the app is closed: picks up portal changes and keeps lists fresh.
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "sync",
