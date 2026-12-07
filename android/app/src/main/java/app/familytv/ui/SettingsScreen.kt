@@ -82,6 +82,7 @@ fun SettingsScreen(vm: MainViewModel, config: DeviceConfig) {
         DesignPanel()
         StreamQualityPanel()
         NextEpisodePanel()
+        LivePreviewsPanel()
         UpcomingRemindersPanel()
         RecordingsPanel()
         // Only shown when the portal has Trakt set up.
@@ -221,6 +222,22 @@ private fun NextEpisodePanel() {
             fontSize = 14.sp, color = Tv.Muted,
         )
         TvButton("Play the next episode automatically: ${if (on) "On" else "Off"}", { prefs.setAutoNext(!on) })
+    }
+}
+
+/** Whether the focused channel plays in the small picture while browsing ([LivePreview]). Kept on this TV. */
+@Composable
+private fun LivePreviewsPanel() {
+    val prefs = LocalContext.current.app.glassPrefs
+    val on by prefs.livePreviews.collectAsState()
+    Panel {
+        Text("Channel previews", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "While you browse Live TV, the channel you rest on plays in the small picture. Your TV service plays one stream at a time, " +
+                "so turn this off if browsing here interrupts another TV.",
+            fontSize = 14.sp, color = Tv.Muted,
+        )
+        TvButton("Preview the focused channel: ${if (on) "On" else "Off"}", { prefs.setLivePreviews(!on) })
     }
 }
 

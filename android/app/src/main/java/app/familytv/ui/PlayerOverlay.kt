@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,8 +99,9 @@ fun LiveOverlay(
         if (guideOpen) MiniGuide(channels, playing, programmes, onTune, onFocusChannel, focusPlaying = touch == null)
         // The info bar hides while the list is open (backlog item 25): beside it, it was squashed, and the list already shows what's on.
         if (!guideOpen) banner?.let { channels.getOrNull(it) }?.let { ch ->
-            // The quick row (backlog item 4): Right opens Options, where these three are first.
-            InfoBanner(ch, programmes[ch.epgId], Modifier.align(Alignment.BottomStart), hint = if (touch == null) "→  Audio · Subtitles · Sleep timer" else null, sleep = sleep, score = score?.takeIf { it.first == ch.streamId }?.second)
+            // The remote's keys while a channel plays, shown with the bar so nobody has to find them by trying: Right opens
+            // Options, where audio, subtitles and the sleep timer are first (backlog item 4).
+            InfoBanner(ch, programmes[ch.epgId], Modifier.align(Alignment.BottomStart), hint = if (touch == null) LIVE_KEYS_HINT else null, sleep = sleep, score = score?.takeIf { it.first == ch.streamId }?.second)
         }
         if (touch != null && touch.visible && !guideOpen) {
             RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Close player", Modifier.align(Alignment.TopStart).padding(16.dp), touch.onClose)
@@ -118,6 +120,9 @@ fun LiveOverlay(
 }
 
 private val SWIPE_DP = 48.dp
+
+/** What the remote does over live TV, one key a line, under the banner's clock. */
+internal const val LIVE_KEYS_HINT = "▲▼  Change channel\nOK  Channel list\n◀  Last channel\n▶  Audio · Subtitles · Sleep timer\nBack  Guide"
 
 /** Touch controls for live TV on phones and tablets; null on TV, where the remote drives everything. */
 class TouchControls(
@@ -171,7 +176,7 @@ private fun InfoBanner(ch: ChannelEntity, progs: List<NowNext>?, modifier: Modif
             }
             Column(Modifier.padding(start = 24.dp), horizontalAlignment = Alignment.End) {
                 Text(time(now), fontSize = 22.sp, color = Tv.Muted)
-                hint?.let { Text(it, fontSize = 13.sp, color = Tv.Muted, modifier = Modifier.padding(top = 6.dp)) }
+                hint?.let { Text(it, fontSize = 14.sp, lineHeight = 19.sp, color = Tv.Muted, textAlign = TextAlign.End, modifier = Modifier.padding(top = 6.dp)) }
                 sleep?.let { Text("Sleep timer: ${sleepSummary(it).replaceFirstChar { c -> c.lowercase() }}", fontSize = 13.sp, color = Tv.Accent, modifier = Modifier.padding(top = 4.dp)) }
             }
         }
@@ -191,7 +196,7 @@ private fun MiniGuide(channels: List<ChannelEntity>, playing: Int, programmes: M
         Text("Channels", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
         Text(if (focusPlaying) "OK to watch · Back to close" else "Tap to watch · Back to close", fontSize = 13.sp, color = Tv.Muted, modifier = Modifier.padding(start = 8.dp, bottom = 14.dp))
         LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
-            itemsIndexed(channels, key = { _, c -> c.streamId }) { i, c ->
+            itemsIndexed(channels, key = { _, c -> "${c.sourceId}/${c.streamId}" }) { i, c ->
                 val cur = programmes[c.epgId].nowAndNext(now).first
                 FocusBox(
                     onClick = { onTune(i) },

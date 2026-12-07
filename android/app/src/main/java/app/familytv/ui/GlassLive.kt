@@ -312,7 +312,7 @@ private fun RecentStrip(profile: Profile, visible: List<CategoryEntity>) {
             LazyRow(Modifier.focusRestorer(), state = row, horizontalArrangement = Arrangement.spacedBy(10.gx), contentPadding = PaddingValues(horizontal = 6.gx, vertical = 6.gx)) {
                 items(rows, key = { "${it.sourceId}/${it.streamId}" }) { ch ->
                     GlassPill(
-                        ch.displayName, { playLive(ctx, ch.sourceId, ch.categoryId, 0, ch.streamId) },
+                        ch.displayName, { playLiveFrom(ctx, ch, rows) },
                         Modifier.widthIn(max = 280.gx), fill = Glass.Raised, border = true, fontSize = 15.gsp, padH = 14.gx, padV = 6.gx,
                         icon = ch.logo?.let { logo -> { AsyncImage(logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(36.gx, 22.gx)) } },
                     )
@@ -386,7 +386,7 @@ private const val KEPT_NEWS = "live/news"
 /**
  * The channel list and the focused channel: on Live TV its preview over its guide, right of the
  * list; on Sports and in search results ([side]) just the preview, left of it. OK plays a channel (Up and Down then zap
- * through its own category); hold OK (or Menu) opens its menu: favourite, hide, groups.
+ * through this list, [ZapList]); hold OK (or Menu) opens its menu: favourite, hide, groups.
  */
 @Composable
 internal fun ChannelBrowser(
@@ -467,7 +467,7 @@ internal fun ChannelBrowser(
                                 away = backTo != null
                                 // The line's one connection goes to full screen.
                                 video.stop()
-                                playLive(ctx, ch.sourceId, ch.categoryId, 0, ch.streamId)
+                                playLiveFrom(ctx, ch, channels)
                             }
                         }
                     }
@@ -482,7 +482,7 @@ internal fun ChannelBrowser(
             Column(Modifier.width(420.gx).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
                 preview(Modifier.fillMaxWidth().height(236.gx))
                 if (shown != null) GuideBox(shown, shown.epgId?.let { progs[it] }.orEmpty(), Modifier.fillMaxWidth().weight(1f).arriveFade(shown, from = 0.35f, rise = false))
-                Text(hint, fontSize = 13.gsp, color = Glass.Dim, maxLines = 2)
+                Text(hint, fontSize = 16.gsp, color = Glass.Dim, maxLines = 2)
             }
         }
     } else if (side) {

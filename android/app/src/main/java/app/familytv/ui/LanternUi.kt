@@ -50,14 +50,14 @@ private val BadgeFill = Color(0xFF1A1206)
 internal fun LanternHeading(text: String, modifier: Modifier = Modifier, note: String? = null) {
     Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.gx)) {
         Text(text, fontSize = 20.gsp, fontWeight = FontWeight.Bold, fontFamily = HeadingFont, color = Glass.Text, maxLines = 1)
-        if (note != null) Text("· $note", fontSize = 13.gsp, color = Glass.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (note != null) Text("· $note", fontSize = 16.gsp, color = Glass.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** A small caps label ("COUNTRY", "NEW ON YOUR LINE"). */
 @Composable
 internal fun LanternEyebrow(text: String, modifier: Modifier = Modifier, color: Color = LanternAmber) {
-    Text(text.uppercase(), modifier, fontSize = 12.gsp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = color, maxLines = 1)
+    Text(text.uppercase(), modifier, fontSize = 16.gsp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = color, maxLines = 1)
 }
 
 /** A rounded chip: the chosen one has an amber edge, focus adds the amber ring and a small zoom. */
@@ -94,7 +94,7 @@ internal fun LanternBadge(text: String, live: Boolean, modifier: Modifier = Modi
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.gx),
     ) {
         if (live) Box(Modifier.size(7.gx).background(Glass.Live, CircleShape))
-        Text(text, fontSize = 12.gsp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, color = if (live) Glass.Live else Glass.Text, maxLines = 1)
+        Text(text, fontSize = 16.gsp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, color = if (live) Glass.Live else Glass.Text, maxLines = 1)
     }
 }
 
@@ -139,8 +139,8 @@ internal fun LanternChannelTile(
             if (now != null) ProgressLine(progress(now.start, now.stop, minute), Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.gx, vertical = 10.gx), height = 4.gx, track = Glass.Line, fill = LanternAmber)
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.gx)) {
-            Text(now?.title ?: c.displayName, fontSize = 14.gsp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Glass.Text)
-            if (now != null) Text(c.displayName, fontSize = 13.gsp, color = Glass.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(now?.title ?: c.displayName, fontSize = 16.gsp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Glass.Text)
+            if (now != null) Text(c.displayName, fontSize = 16.gsp, color = Glass.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -166,7 +166,7 @@ internal fun LanternChannelRow(
     val next = if (now != null) progs.firstOrNull { it.start >= now.stop } else progs.firstOrNull { it.start > minute }
     FocusBox(
         onClick = onClick, onLongClick = onMenu, onFocus = onFocus, scale = 1.01f, color = Glass.Fill, shape = RoundedCornerShape(14.gx),
-        modifier = modifier.fillMaxWidth().height(76.gx), contentAlignment = Alignment.CenterStart,
+        modifier = modifier.fillMaxWidth().height(86.gx), contentAlignment = Alignment.CenterStart,
     ) { focused ->
         Row(Modifier.padding(horizontal = 18.gx), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.gx)) {
             if (numbers) Text("${c.num}", fontSize = 15.gsp, fontWeight = FontWeight.SemiBold, color = Glass.Dim, maxLines = 1, softWrap = false, modifier = Modifier.width(34.gx))
@@ -181,11 +181,11 @@ internal fun LanternChannelRow(
                     else if (EventStatus.of(now?.title) == EventStatus.Upcoming) LanternBadge("LATER", false)
                 }
                 if (now != null) {
-                    Text("${now.title} · ${time(now.start)} – ${time(now.stop)}", fontSize = 14.gsp, color = if (focused) Glass.Soft else Glass.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${now.title} · ${time(now.start)} – ${time(now.stop)}", fontSize = 16.gsp, color = if (focused) Glass.Soft else Glass.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     ProgressLine(progress(now.start, now.stop, minute), height = 4.gx, track = Glass.Line, fill = LanternAmber)
                 }
             }
-            if (next != null) Text("Next: ${next.title}", fontSize = 13.gsp, color = Glass.Dim, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.width(150.gx))
+            if (next != null) Text("Next: ${next.title}", fontSize = 16.gsp, color = Glass.Dim, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.width(190.gx))
             if (favourite) MarkBadge(favourite = true, size = 18.dp)
         }
     }

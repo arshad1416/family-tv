@@ -143,7 +143,7 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
                                 c, c.epgId?.let { progs[it] }?.firstOrNull(),
                                 favourite = Favourites.key(Kind.LIVE, c.sourceId, c.streamId) in favKeys,
                                 onFavourite = { toggleFavourite(ctx, Kind.LIVE, c.sourceId, c.streamId, c.name) },
-                            ) { log.picked(i); playLive(ctx, c.sourceId, c.categoryId, 0, c.streamId) }
+                            ) { log.picked(i); playLiveFrom(ctx, c, r.channels) }
                         }
                     }
                 }

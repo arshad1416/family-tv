@@ -134,7 +134,7 @@ private fun LanternBoard(profile: Profile, who: String?, nav: SeriesNav) {
                             ) {
                                 // The line's one connection goes to full screen.
                                 video.stop()
-                                playLive(ctx, c.sourceId, c.categoryId, 0, c.streamId)
+                                playLiveFrom(ctx, c, onNow)
                             }
                         }
                     }
@@ -173,7 +173,7 @@ private fun LanternBoard(profile: Profile, who: String?, nav: SeriesNav) {
                         LanternChannelTile(
                             c, c.epgId?.let { progs[it] }.orEmpty(), minute, live = true,
                             modifier = entryPoint(target == k), onFocus = { lastCard.value = k },
-                        ) { playLive(ctx, c.sourceId, c.categoryId, 0, c.streamId) }
+                        ) { playLiveFrom(ctx, c, sports) }
                     }
                 }
             }
