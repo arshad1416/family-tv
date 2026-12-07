@@ -74,6 +74,7 @@ import app.familytv.iptv.CatchUp
 import app.familytv.iptv.QualityPref
 import app.familytv.iptv.ServerSwitch
 import app.familytv.iptv.StreamQuality
+import app.familytv.iptv.EpisodeGuide
 import app.familytv.iptv.Streams
 import app.familytv.player.CaptionPrefs
 import app.familytv.player.ONLINE_SUFFIX
@@ -221,6 +222,10 @@ class PlayerController(
     private var buttonsActive by mutableStateOf(false)
     private val buttonsFocus = FocusRequester()
     private var playItem: PlayItem? = null
+    /** The next episode's card, once an episode has ended ([offerNext]). */
+    private var upNext by mutableStateOf<UpNext?>(null)
+    private var upNextJob: Job? = null
+    private var startNext: (() -> Unit)? = null
 
     private var media: MediaRef? = null
     private var online: OnlineSubtitles? = null
@@ -247,8 +252,11 @@ class PlayerController(
     private val panelBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = if (panel != null) closePanel() else leaveButtons()
     }
+    private val upNextBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = cancelNext()
+    }
     /** For the TV host to register in this order (the last one added runs first). */
-    val backCallbacks: List<OnBackPressedCallback> get() = listOf(guideBack, closeGuideOnBack, panelBack)
+    val backCallbacks: List<OnBackPressedCallback> get() = listOf(guideBack, closeGuideOnBack, panelBack, upNextBack)
     /** Docked controls' play/pause button. */
     private var paused by mutableStateOf(false)
     /** The sleep timer, when one is set ([setSleep]). */
@@ -300,6 +308,8 @@ class PlayerController(
             override fun onPlayerError(error: PlaybackException) = onError(error)
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_BUFFERING) PlaybackStatus.bufferingEvents++
+                // Seeking back from the end takes the offer away with it.
+                if (state == Player.STATE_ENDED) offerNext() else cancelNext()
                 if (state == Player.STATE_READY) {
                     if (liveBase == null) liveBase = player.currentLiveOffset.takeIf { it != C.TIME_UNSET }
                     overlay.takeIf { it.tag == "error" }?.let { it.visibility = TextView.GONE; it.tag = null }
@@ -438,6 +448,7 @@ class PlayerController(
                     onCaptions = { openPanel(PlayerPanel.Captions) },
                     onTracks = { openPanel(PlayerPanel.Tracks) },
                     onInfo = { openPanel(PlayerPanel.Info) },
+                    onSkip = ::skip,
                     onLeave = ::leaveButtons,
                     modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(24.dp),
                 )
@@ -445,6 +456,7 @@ class PlayerController(
                     repeat(5) { withFrameNanos { }; if (runCatching { buttonsFocus.requestFocus() }.isSuccess) return@LaunchedEffect }
                 }
             }
+            upNext?.let { UpNextCard(it, onPlay = { startNext?.invoke() }, onCancel = ::cancelNext, modifier = Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(32.dp)) }
             if (live && behindMs >= CatchUp.STEP_MS && bigGuide == GuideMode.Off && panel == null) {
                 Row(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 36.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(CatchUp.behindText(behindMs), fontSize = 18.sp, color = Tv.Text, modifier = Modifier.background(androidx.compose.ui.graphics.Color(0xCC000000), RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 8.dp))
@@ -476,9 +488,10 @@ class PlayerController(
      * the controls are showing. PlayerView would spend the first press showing its controls and the
      * next moving focus to its skip buttons. They pass through only where they move focus: in the
      * controls with something other than play/pause focused (the seek bar steps itself), our buttons
-     * or a panel.
+     * or a panel. While the next episode's card shows, OK goes to it first ([upNextKey]).
      */
     fun seekKey(e: KeyEvent): Boolean {
+        if (upNextKey(e)) return true
         if (live || touch || panel != null || buttonsActive) return false
         val right = e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
         if (!right && e.keyCode != KeyEvent.KEYCODE_DPAD_LEFT) return false
@@ -489,6 +502,68 @@ class PlayerController(
             player.seekTo((player.currentPosition + if (right) step else -step).coerceIn(0, end))
             view.showController()
         }
+        return true
+    }
+
+    /** The skip buttons: [ms] ahead, at most to the end. */
+    private fun skip(ms: Long) {
+        val end = player.duration.takeIf { it != C.TIME_UNSET } ?: Long.MAX_VALUE
+        player.seekTo((player.currentPosition + ms).coerceIn(0, end))
+        view.showController()
+    }
+
+    /**
+     * An episode ended: offers the one after it ([EpisodeGuide.following]) on a card, and starts it
+     * when the countdown runs out ([AutoNext]). Nothing shows for a movie, a show's last episode, or
+     * with Settings' Next episode off.
+     */
+    private fun offerNext() {
+        val item = playItem?.takeIf { it.kind != ProgressKey.MOVIE } ?: return
+        val p = profile ?: return
+        if (upNextJob?.isActive == true || !app.glassPrefs.autoNext.value) return
+        val autoPlayed = intent.getIntExtra(EXTRA_AUTO_PLAYED, 0)
+        upNextJob = scope.launch {
+            val src = p.sources.firstOrNull { it.id == item.sourceId && it.type == "xtream" } ?: return@launch
+            val episodes = runCatching { app.catalog.seriesInfo(item.sourceId, item.itemId, src).episodes }.getOrNull() ?: return@launch
+            val e = EpisodeGuide.following(episodes, item.season, item.episode) ?: return@launch
+            val url = Streams(app.db, p).episode(item.sourceId, e) ?: return@launch
+            val title = "S${e.season} E${e.episode} ${EpisodeGuide.title(e)}"
+            val next = PlayItem.episode(item.sourceId, item.itemId, item.name, e.season, e.episode)
+            fun start(count: Int) {
+                cancelNext()
+                play(activity, url, title, next, count)
+                // A docked player swaps the video itself; the TV's player activity makes way for the new one.
+                if (!host.docked && !host.canDock) host.close()
+            }
+            // Pressing OK shows somebody is there, so the count starts again.
+            startNext = { start(0) }
+            upNextBack.isEnabled = true
+            if (!AutoNext.countsDown(autoPlayed)) {
+                upNext = UpNext(title, null)
+                return@launch
+            }
+            for (left in AutoNext.COUNTDOWN_S downTo 1) {
+                upNext = UpNext(title, left)
+                delay(1_000)
+            }
+            start(autoPlayed + 1)
+        }
+    }
+
+    /** Takes the next episode's card away and stops its countdown. */
+    private fun cancelNext() {
+        upNextJob?.cancel()
+        upNextJob = null
+        startNext = null
+        upNext = null
+        upNextBack.isEnabled = false
+    }
+
+    /** While the next episode's card shows on a TV, OK (or Play) starts it now; other keys are left alone. */
+    private fun upNextKey(e: KeyEvent): Boolean {
+        val start = startNext ?: return false
+        if (e.keyCode !in OK_KEYS && e.keyCode != KeyEvent.KEYCODE_MEDIA_PLAY && e.keyCode != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) return false
+        if (e.action == KeyEvent.ACTION_UP) start()
         return true
     }
 
@@ -1303,6 +1378,8 @@ class PlayerController(
         const val EXTRA_INDEX = "index"
         /** Optional: the channel to start on, when the caller doesn't know its index in the category. */
         const val EXTRA_STREAM = "stream"
+        /** How many episodes in a row started by themselves before this one ([AutoNext]). */
+        const val EXTRA_AUTO_PLAYED = "autoPlayed"
         /** Optional: start playing the channel's replay of the programme that aired from this time (epoch ms) to the stop one. */
         const val EXTRA_REPLAY_START = "replay_start"
         const val EXTRA_REPLAY_STOP = "replay_stop"

@@ -27,6 +27,15 @@ object EpisodeGuide {
         return ordered.getOrNull(last + 1) ?: ordered.firstOrNull()
     }
 
+    /**
+     * The episode right after ([season], [episode]) in viewing order, for the player's "Next episode":
+     * the rest of its season, then the seasons after it. A special is followed only by later specials,
+     * and the last regular episode by nothing.
+     */
+    fun following(episodes: List<XtreamParser.Episode>, season: Int, episode: Int): XtreamParser.Episode? =
+        episodes.filter { (it.season == 0) == (season == 0) && (it.season > season || (it.season == season && it.episode > episode)) }
+            .minWithOrNull(compareBy({ it.season }, { it.episode }))
+
     /** Every regular episode from the start up to and including [last] (specials only when [last] is one). */
     fun upTo(episodes: List<XtreamParser.Episode>, last: XtreamParser.Episode): List<XtreamParser.Episode> =
         if (last.season == 0) episodes.filter { it.season == 0 && it.episode <= last.episode }

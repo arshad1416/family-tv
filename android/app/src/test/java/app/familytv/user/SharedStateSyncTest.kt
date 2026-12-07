@@ -59,10 +59,12 @@ class SharedStateSyncTest {
         val dad = app.viewers.add(Profile(), "Dad", false)!!
         val kid = app.viewers.add(Profile(), "Mum", false)!!
         app.viewers.setFavourites(kid.id, listOf(FavouriteEntity("live", "s", "1", "CBC", 1)))
-        // Both viewers are shared first, so the other TV's later list is a removal and not a first meeting.
+        // The first meeting joins the lists (this TV's Mum is kept and shared); only after that can the profile remove her.
         pull("", 0)
         pushed()
         state.sync()
+        assertEquals(setOf(dad.id, kid.id), app.viewers.all().map { it.id }.toSet())
+        requests()
         pull("""{"key":"viewers","value":[{"id":"${dad.id}","name":"Dad"}],"updatedAt":${System.currentTimeMillis() + 10_000}}""", 1)
         pushed()
         state.sync()
