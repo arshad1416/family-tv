@@ -707,14 +707,25 @@ fun Logo(url: String?, sizeDp: Int) {
 fun time(t: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(t))
 
 fun playLive(ctx: Context, sourceId: String, categoryId: String, index: Int, streamId: String? = null) {
+    ctx.startPlayer(liveIntent(ctx, sourceId, categoryId, index, streamId))
+}
+
+/** Plays the channel's replay of a programme from [start] to [stop] (epoch ms) instead of live; the player falls back to live if the channel can't. */
+fun playReplay(ctx: Context, sourceId: String, categoryId: String, streamId: String, start: Long, stop: Long, title: String) {
     ctx.startPlayer(
-        Intent(ctx, PlayerActivity::class.java)
-            .putExtra(PlayerController.EXTRA_SOURCE, sourceId)
-            .putExtra(PlayerController.EXTRA_CATEGORY, categoryId)
-            .putExtra(PlayerController.EXTRA_INDEX, index)
-            .putExtra(PlayerController.EXTRA_STREAM, streamId),
+        liveIntent(ctx, sourceId, categoryId, 0, streamId)
+            .putExtra(PlayerController.EXTRA_REPLAY_START, start)
+            .putExtra(PlayerController.EXTRA_REPLAY_STOP, stop)
+            .putExtra(PlayerController.EXTRA_REPLAY_TITLE, title),
     )
 }
+
+private fun liveIntent(ctx: Context, sourceId: String, categoryId: String, index: Int, streamId: String?) =
+    Intent(ctx, PlayerActivity::class.java)
+        .putExtra(PlayerController.EXTRA_SOURCE, sourceId)
+        .putExtra(PlayerController.EXTRA_CATEGORY, categoryId)
+        .putExtra(PlayerController.EXTRA_INDEX, index)
+        .putExtra(PlayerController.EXTRA_STREAM, streamId)
 
 /** [item] names the catalog movie or episode, so the player can resume it and tell Trakt. */
 fun play(ctx: Context, url: String, title: String, item: PlayItem? = null) {

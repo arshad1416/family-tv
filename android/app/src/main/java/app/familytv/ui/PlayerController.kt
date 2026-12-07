@@ -20,7 +20,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -28,6 +33,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -62,6 +70,7 @@ import app.familytv.data.ChannelEntity
 import app.familytv.data.Kind
 import app.familytv.data.NowNext
 import app.familytv.data.displayName
+import app.familytv.iptv.CatchUp
 import app.familytv.iptv.QualityPref
 import app.familytv.iptv.ServerSwitch
 import app.familytv.iptv.StreamQuality
@@ -169,6 +178,21 @@ class PlayerController(
     /** Looking for a backup server after repeated failures ([ServerSwitch]). */
     private var switching = false
 
+    // Pause and rewind live TV: a replay ([CatchUp]) where the channel has catch-up, else the player's back buffer.
+    /** When the first frame of the replay playing was aired; null while on the live stream. */
+    private var contentStart: Long? = null
+    /** A replay asked for before the channel was tuned: its start, its end and the title to show. */
+    private var pendingReplay: Triple<Long, Long, String>? = null
+    private var behindMs by mutableLongStateOf(0L)
+    /** Where the rewind keys are heading while the stream reopens; null when none is. */
+    private var seekingBehind: Long? = null
+    private var seekJob: Job? = null
+    private var pausedAt = 0L
+    /** [onStop] pauses too; that is not the person pausing, and coming back should not reopen a replay. */
+    private var systemPause = false
+    /** The offset from the live edge when this stream became ready, so a stream's own delay doesn't show as "behind". */
+    private var liveBase: Long? = null
+
     // Overlay state, drawn by LiveOverlay / PlayerButtons / PlayerPanels in a ComposeView.
     private var overlayView: ComposeView? = null
     private var playing by mutableIntStateOf(0)
@@ -250,8 +274,14 @@ class PlayerController(
 
         // Bigger buffer than the default for live IPTV: survives short Wi-Fi dips on sticks. Capped
         // at 48 MB, so a 4K stream holds about 20 s instead of the default 130 MB on 2-3 GB boxes.
+        // Live also keeps five minutes of what it played (from the last keyframe), so a channel with no
+        // catch-up can still be rewound a little; the byte cap grows to hold it, except on low-RAM boxes.
+        val lowRam = (activity.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true
+        val isLive = intent.getStringExtra(EXTRA_URL) == null
         val loadControl = DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 2_000, 4_000)
-            .setTargetBufferBytes(48 * 1024 * 1024).build()
+            .setTargetBufferBytes(if (isLive && !lowRam) LIVE_BUFFER_BYTES else 48 * 1024 * 1024)
+            .also { if (isLive && !lowRam) it.setBackBuffer(CatchUp.BACK_BUFFER_MS.toInt(), true) }
+            .build()
         val http = OkHttpDataSource.Factory(Http.client).setUserAgent(Http.USER_AGENT).setTransferListener(stats)
         // DefaultDataSource adds file:// for downloaded subtitles; network still goes through OkHttp.
         val dataSource = DefaultDataSource.Factory(activity, http)
@@ -269,6 +299,7 @@ class PlayerController(
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_BUFFERING) PlaybackStatus.bufferingEvents++
                 if (state == Player.STATE_READY) {
+                    if (liveBase == null) liveBase = player.currentLiveOffset.takeIf { it != C.TIME_UNSET }
                     overlay.takeIf { it.tag == "error" }?.let { it.visibility = TextView.GONE; it.tag = null }
                     playingSource()?.let { ServerSwitch.played(it.id) }
                     val p = profile
@@ -276,7 +307,10 @@ class PlayerController(
                     tuning = null
                 }
             }
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { paused = !playWhenReady }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                paused = !playWhenReady
+                if (live && !systemPause) onPauseChanged(playWhenReady)
+            }
             override fun onTracksChanged(t: Tracks) = tracks.update(t)
             override fun onCues(cueGroup: CueGroup) {
                 if (cueGroup.cues.isNotEmpty() && !tracks.cuesSeen) tracks.cuesSeen = true
@@ -337,6 +371,7 @@ class PlayerController(
             tracker = PlaybackTracker.attach(activity, intent, player)
         } else {
             view.useController = false
+            scope.launch { while (true) { delay(1_000); if (seekingBehind == null) behindMs = currentBehind() } }
             view.isFocusable = false
             view.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
             scope.launch {
@@ -349,6 +384,9 @@ class PlayerController(
                 guideBack.isEnabled = !touch && channels.isNotEmpty()
                 index = channels.indexOfFirst { it.streamId == stream }.takeIf { it >= 0 }
                     ?: intent.getIntExtra(EXTRA_INDEX, 0).coerceIn(0, (channels.size - 1).coerceAtLeast(0))
+                intent.getLongExtra(EXTRA_REPLAY_START, 0L).takeIf { it > 0 }?.let { s ->
+                    pendingReplay = Triple(s, intent.getLongExtra(EXTRA_REPLAY_STOP, s), intent.getStringExtra(EXTRA_REPLAY_TITLE).orEmpty())
+                }
                 playChannel()
             }
         }
@@ -402,6 +440,13 @@ class PlayerController(
                 )
                 if (buttonsActive) LaunchedEffect(Unit) {
                     repeat(5) { withFrameNanos { }; if (runCatching { buttonsFocus.requestFocus() }.isSuccess) return@LaunchedEffect }
+                }
+            }
+            if (live && behindMs >= CatchUp.STEP_MS && bigGuide == GuideMode.Off && panel == null) {
+                Row(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(CatchUp.behindText(behindMs), fontSize = 18.sp, color = Tv.Text, modifier = Modifier.background(androidx.compose.ui.graphics.Color(0xCC000000), RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 8.dp))
+                    Spacer(Modifier.width(12.dp))
+                    TvButton("Go live", ::goLive)
                 }
             }
             if (!host.docked) PlayerPanels(panel, tracks, online, live, touch, aspect.value, onAspect = ::pickAspect, stats = ::snapshot, onOpen = ::openPanel, onClose = ::closePanel, sleep = sleep, onSleep = ::setSleep)
@@ -677,6 +722,10 @@ class PlayerController(
         val ch = channels.getOrNull(index) ?: return
         val p = profile ?: return
         tuned = null
+        contentStart = null
+        liveBase = null
+        seekingBehind = null
+        behindMs = 0
         triedHls = false
         retries = 0
         tunedAt = System.currentTimeMillis()
@@ -693,7 +742,21 @@ class PlayerController(
             val play = preferredVersion(ch, p)
             tuned = play
             if (play !== ch) title = "${ch.num}  ${play.displayName}"
-            val url = Streams(app.db, p).live(play) ?: return@launch show("$title\nThis channel has no stream address.", 4000, isError = true)
+            val streams = Streams(app.db, p)
+            val replay = pendingReplay
+            pendingReplay = null
+            if (replay != null) {
+                val (from, to, what) = replay
+                val replayUrl = streams.replay(play, from, to, app.catalog)
+                if (replayUrl != null) {
+                    contentStart = from
+                    start(replayUrl, title)
+                    show("↺  $what", 4000)
+                    return@launch
+                }
+                show("No replay for $what on this channel. Playing live.", 4000)
+            }
+            val url = streams.live(play) ?: return@launch show("$title\nThis channel has no stream address.", 4000, isError = true)
             start(url, title)
             Usage.log(Usage.Action.PLAY_START, Usage.Word.LIVE)
         }
@@ -767,6 +830,11 @@ class PlayerController(
 
     /** Retries, then HLS, then the network check that tells the person why it won't play. */
     private fun recover(error: PlaybackException) {
+        if (contentStart != null) {
+            show("This replay won't play. Going back to live…", 3000)
+            scope.launch { delay(3_000); goLive() }
+            return
+        }
         val ch = tuned ?: channels.getOrNull(index)
         val p = profile
         // One-connection lines can refuse a new stream for a moment after the old one closes:
@@ -807,6 +875,7 @@ class PlayerController(
     fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (panelKey(keyCode, event) || upFromControls(keyCode)) return true
         if (channels.isEmpty() || keyCode == KeyEvent.KEYCODE_BACK) return false
+        if (timeshiftKey(keyCode)) return true
         // With the mini guide or a list panel open, Compose moves focus through the list; whatever
         // reaches here fell off its edge and must not zap.
         if (guideOpen || bigGuide != GuideMode.Off || (panel != null && panel != PlayerPanel.Info)) return keyCode in LIVE_KEYS
@@ -1089,11 +1158,102 @@ class PlayerController(
         playChannel(delayMs = 600)
     }
 
+    /** Seconds the picture is behind live: a replay's own clock, else how far the back buffer was wound. */
+    private fun currentBehind(): Long {
+        contentStart?.let { return CatchUp.behind(System.currentTimeMillis(), it, player.currentPosition) }
+        val offset = player.currentLiveOffset.takeIf { it != C.TIME_UNSET } ?: return 0
+        return (offset - (liveBase ?: offset)).coerceAtLeast(0)
+    }
+
+    /** The channel's replay days; 0 where it keeps none. */
+    private fun replayDays(): Int = (tuned ?: channels.getOrNull(index))?.catchupDays ?: 0
+
+    /** Pause holds the picture: coming back after a pause longer than a moment reopens the stream where it stopped, behind live. */
+    private fun onPauseChanged(playing: Boolean) {
+        if (!playing) { pausedAt = System.currentTimeMillis(); return }
+        val at = pausedAt
+        pausedAt = 0
+        val away = System.currentTimeMillis() - at
+        if (at > 0 && contentStart == null && away > CatchUp.RESUME_REOPEN_MS && replayDays() > 0) reopenBehind(currentBehind() + away)
+    }
+
+    /** Reopens the channel as a replay from [behind] ms ago, or live when that is less than a step. */
+    private fun reopenBehind(behind: Long) {
+        val ch = tuned ?: channels.getOrNull(index) ?: return
+        val p = profile ?: return
+        val days = ch.catchupDays
+        if (days <= 0) return
+        val want = CatchUp.clampBehind(behind, days)
+        if (want < CatchUp.STEP_MS) return goLive()
+        val now = System.currentTimeMillis()
+        tune?.cancel()
+        tune = scope.launch {
+            val url = Streams(app.db, p).replay(ch, now - want, now, app.catalog, now)
+            seekingBehind = null
+            if (url == null) return@launch show("Rewind isn't available on this channel.", 3000)
+            contentStart = now - want
+            liveBase = null
+            start(url, title)
+        }
+    }
+
+    /** Back to the live stream of the channel playing. */
+    private fun goLive() {
+        seekJob?.cancel()
+        seekingBehind = null
+        playChannel()
+    }
+
+    /** Rewind and fast-forward by [CatchUp.STEP_MS] a press; false leaves the key alone. */
+    private fun timeshiftKey(keyCode: Int): Boolean {
+        if (!live || panel != null || guideOpen || bigGuide != GuideMode.Off) return false
+        val behind = seekingBehind ?: behindMs
+        return when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { step(-1); true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { step(+1); true }
+            // Once behind live, Left and Right wind the picture; on live, Left is still the last channel and Right the options.
+            KeyEvent.KEYCODE_DPAD_LEFT -> (behind >= CatchUp.STEP_MS && !touch).also { if (it) step(-1) }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> (behind >= CatchUp.STEP_MS && !touch).also { if (it) step(+1) }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { player.playWhenReady = !player.playWhenReady; true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { player.playWhenReady = false; true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { player.playWhenReady = true; true }
+            else -> false
+        }
+    }
+
+    /** [dir] -1 winds back, +1 forward; a run of presses is gathered into one reopen. */
+    private fun step(dir: Int) {
+        val days = replayDays()
+        val now = behindMs
+        if (days > 0) {
+            val cur = seekingBehind ?: now
+            if (dir > 0 && cur < CatchUp.STEP_MS * 2) return goLive()
+            val next = CatchUp.clampBehind(cur - dir * CatchUp.STEP_MS, days)
+            if (dir < 0 && next == cur) return show("That's as far back as this channel goes.", 2500)
+            seekingBehind = next
+            behindMs = next
+            seekJob?.cancel()
+            seekJob = scope.launch { delay(450); reopenBehind(next) }
+            return
+        }
+        // No catch-up: only what the player kept, five minutes, and only on streams it can seek in.
+        if (!player.isCurrentMediaItemSeekable || player.currentLiveOffset == C.TIME_UNSET) return show("Rewind isn't available on this channel.", 3000)
+        if (dir < 0 && now + CatchUp.STEP_MS > CatchUp.BACK_BUFFER_MS) return show("Rewind up to 5 min on this channel.", 2500)
+        if (dir > 0 && now < CatchUp.STEP_MS * 2) player.seekToDefaultPosition()
+        else player.seekTo(player.currentPosition + dir * CatchUp.STEP_MS)
+        behindMs = currentBehind()
+    }
+
     fun onStart() {
+        systemPause = false
+        pausedAt = 0
         if (player.mediaItemCount > 0) player.play()
     }
 
-    fun onStop() = player.pause()
+    fun onStop() {
+        systemPause = true
+        player.pause()
+    }
 
     /** Stops playback for good; the host drops [root] afterwards. */
     fun release() {
@@ -1128,6 +1288,13 @@ class PlayerController(
         const val EXTRA_INDEX = "index"
         /** Optional: the channel to start on, when the caller doesn't know its index in the category. */
         const val EXTRA_STREAM = "stream"
+        /** Optional: start playing the channel's replay of the programme that aired from this time (epoch ms) to the stop one. */
+        const val EXTRA_REPLAY_START = "replay_start"
+        const val EXTRA_REPLAY_STOP = "replay_stop"
+        const val EXTRA_REPLAY_TITLE = "replay_title"
+
+        /** Live keeps five minutes of back buffer, which takes room; ~150 MB holds it for most streams. */
+        private const val LIVE_BUFFER_BYTES = 150 * 1024 * 1024
 
         /** How long the video takes to move into the guide's window and back; the guide's fades match it. */
         const val VIDEO_MOVE_MS = 300L
