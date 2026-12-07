@@ -33,7 +33,6 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -53,19 +52,14 @@ internal fun rememberProgrammeHits(q: String, visible: Set<Pair<String, String>>
 
 /**
  * OK on a programme: a live one plays on its channel; a later one asks first, to go to the channel
- * or to be reminded (reminders come with the next update).
+ * or to be reminded of it (or to cancel the reminder).
  */
 internal fun openProgramme(ctx: Context, menus: ItemMenus, hit: ProgrammeHit) {
     val ch = hit.channel
     val watch = { playLive(ctx, ch.sourceId, ch.categoryId, 0, ch.streamId) }
     if (hit.live(System.currentTimeMillis())) return watch()
-    menus.open = ItemMenu(
-        hit.programme.title,
-        listOf(
-            "Go to channel" to watch,
-            "Remind me" to { ctx.app.scope.launch { toast(ctx, "Reminders are coming in the next update.") } },
-        ),
-    )
+    val p = hit.programme
+    menus.open = ItemMenu(p.title, listOf("Go to channel" to watch, reminderAction(ctx, ch, p.epgId, p.title, p.start, p.stop)))
 }
 
 /** "Today 8:00 PM", "Tomorrow 9:30 PM" or "Fri 7:00 PM" for [start]. */
