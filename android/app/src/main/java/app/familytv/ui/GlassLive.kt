@@ -134,7 +134,7 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
     if (genres.isEmpty()) return EmptyState("No channels on this line.")
     var genre by rememberSaveable { mutableStateOf<String?>(null) }
     var country by rememberSaveable { mutableStateOf<String?>(null) }
-    val g = genre?.takeIf { it in genres } ?: genres.first()
+    val g = chosenGenre(genre, genres)
     val genreCats = if (g == ALL) allCats else LiveGenre.entries.firstOrNull { it.label == g }?.let { byGenre[it] }.orEmpty()
     // Counts come from one COUNT query and only the picked country's channels are read, so the page
     // opens without reading the whole line (All Countries was every channel the provider has).
@@ -305,6 +305,9 @@ private fun rememberNewsElsewhere(dao: CatalogDao, cats: List<CategoryEntity>): 
     }
     return rows
 }
+
+/** The category-column entry showing: [picked] while it's still listed, else the first (a group deleted, or another viewer's, falls back to All Countries). */
+internal fun chosenGenre(picked: String?, genres: List<String>): String = picked?.takeIf { it in genres } ?: genres.first()
 
 private const val KEPT_COUNTS = "live/counts"
 private const val KEPT_CHANNELS = "live/channels"

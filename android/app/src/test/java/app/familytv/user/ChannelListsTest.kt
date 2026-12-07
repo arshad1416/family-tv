@@ -34,8 +34,21 @@ class ChannelSetupRulesTest {
 
     @Test
     fun aChannelAskedForByNameStaysInTheZapList() {
-        val setup = ChannelSetupRules.hide(none, cbc)
-        assertEquals(listOf(cbc, ctv), ChannelSetupRules.visible(setup, listOf(cbc, ctv), { it.sourceId }, { it.streamId }, keep = "10"))
+        val setup = ChannelSetupRules.hide(ChannelSetupRules.hide(none, cbc), bbc)
+        // Kept by its full key: the same stream id on another line is still hidden.
+        assertEquals(listOf(cbc, ctv), ChannelSetupRules.visible(setup, listOf(cbc, ctv, bbc), { it.sourceId }, { it.streamId }, keep = cbc.key))
+    }
+
+    @Test
+    fun theHiddenKeysAreNotSavedAndAHugeListFiltersAtOnce() {
+        val setup = (0 until 2000).fold(none) { s, i -> ChannelSetupRules.hide(s, ListedChannel("s", "$i", "C$i")) }
+        val json = com.google.gson.Gson().toJson(setup)
+        assertFalse(json.contains("hiddenKeys"))
+        val back = com.google.gson.Gson().fromJson(json, ChannelSetup::class.java)
+        assertEquals(2000, back.hidden.size)
+        assertTrue(back.isHidden("s", "1999"))
+        val all = (0 until 20_000).map { ListedChannel("s", "$it", "C$it") }
+        assertEquals(18_000, ChannelSetupRules.visible(back, all, { it.sourceId }, { it.streamId }).size)
     }
 
     @Test

@@ -17,7 +17,11 @@ data class ChannelGroup(val id: String = "", val name: String = "", val channels
 
 /** What one viewer hid and grouped: [hidden] channels leave every list, [groups] come after Favourites in creation order. */
 data class ChannelSetup(val hidden: List<ListedChannel> = emptyList(), val groups: List<ChannelGroup> = emptyList()) {
-    fun isHidden(sourceId: String, streamId: String) = hidden.any { it.sourceId == sourceId && it.streamId == streamId }
+    /** [ListedChannel.key] of every hidden channel, built once per setup (and never saved: Gson skips transient fields). */
+    @delegate:Transient
+    val hiddenKeys: Set<String> by lazy(LazyThreadSafetyMode.NONE) { hidden.mapTo(HashSet()) { it.key } }
+
+    fun isHidden(sourceId: String, streamId: String) = "$sourceId/$streamId" in hiddenKeys
 
     fun group(id: String) = groups.firstOrNull { it.id == id }
 }
@@ -31,10 +35,10 @@ object ChannelSetupRules {
 
     fun cleanName(name: String) = name.trim().take(MAX_NAME)
 
-    /** [channels] without the ones [setup] hides. */
+    /** [channels] without the ones [setup] hides, except the one whose [ListedChannel.key] is [keep]. */
     fun <T> visible(setup: ChannelSetup, channels: List<T>, source: (T) -> String, stream: (T) -> String, keep: String? = null): List<T> =
         if (setup.hidden.isEmpty()) channels
-        else setup.hidden.mapTo(HashSet()) { it.key }.let { keys -> channels.filterNot { stream(it) != keep && "${source(it)}/${stream(it)}" in keys } }
+        else channels.filterNot { "${source(it)}/${stream(it)}".let { k -> k != keep && k in setup.hiddenKeys } }
 
     fun hide(setup: ChannelSetup, ch: ListedChannel): ChannelSetup =
         if (setup.isHidden(ch.sourceId, ch.streamId) || setup.hidden.size >= MAX_HIDDEN) setup else setup.copy(hidden = setup.hidden + ch)

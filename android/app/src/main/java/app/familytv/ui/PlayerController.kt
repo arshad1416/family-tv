@@ -339,7 +339,7 @@ class PlayerController(
                 val cat = intent.getStringExtra(EXTRA_CATEGORY) ?: return@launch host.close()
                 val stream = intent.getStringExtra(EXTRA_STREAM)
                 // Hidden channels leave the Up/Down list, but one asked for by name still plays.
-                channels = app.channelLists.visible(app.db.catalog().channels(src, cat).first(), { it.sourceId }, { it.streamId }, keep = stream)
+                channels = app.channelLists.visible(app.db.catalog().channels(src, cat).first(), { it.sourceId }, { it.streamId }, keep = stream?.let { "$src/$it" })
                 playingList = src to cat
                 guideBack.isEnabled = !touch && channels.isNotEmpty()
                 index = channels.indexOfFirst { it.streamId == stream }.takeIf { it >= 0 }
