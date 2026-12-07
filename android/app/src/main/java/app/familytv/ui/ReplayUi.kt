@@ -3,6 +3,7 @@ package app.familytv.ui
 import android.content.Context
 import app.familytv.app
 import app.familytv.data.ChannelEntity
+import app.familytv.data.displayName
 import app.familytv.iptv.CatchUp
 import kotlinx.coroutines.launch
 
