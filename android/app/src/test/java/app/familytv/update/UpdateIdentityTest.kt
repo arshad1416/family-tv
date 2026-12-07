@@ -29,8 +29,14 @@ class UpdateIdentityTest {
         assertEquals("download is not an app", check(listOf(ours), UpdateIdentity.Archive(null, null)))
     }
 
-    @Test fun severalInstalledSignersCannotBeMatched() =
-        assertEquals("download is signed by a different key", check(listOf(ours, other), UpdateIdentity.Archive("app.familytv", listOf(ours))))
+    @Test fun rotatedHistoryOnBothSidesPasses() =
+        assertNull(check(listOf(ours, other), UpdateIdentity.Archive("app.familytv", listOf(ours, other))))
+
+    @Test fun anInstalledRotatedKeyPassesAnArchiveWithTheHistory() =
+        assertNull(check(listOf(other), UpdateIdentity.Archive("app.familytv", listOf(ours, other))))
+
+    @Test fun noSharedCertificateInTheHistoriesIsRefused() =
+        assertEquals("download is signed by a different key", check(listOf(ours, other), UpdateIdentity.Archive("app.familytv", listOf("c".repeat(64)))))
 
     @Test fun anUnreadableSignerLeavesItToTheInstaller() {
         assertNull(check(null, UpdateIdentity.Archive("app.familytv", listOf(ours))))

@@ -9,8 +9,8 @@ import java.security.MessageDigest
 
 /**
  * Who a downloaded update says it is, checked before the installer is ever offered it: the package must be this
- * app's and its signing certificate must be the one already installed (or one in the archive's own rotation
- * history). Android's installer enforces both again; this stops a wrong download earlier, with a plain reason.
+ * app's and its signing certificate must be one the installed app already has (any
+ * certificate in common, as after a key rotation). Android's installer enforces both again; this stops a wrong download earlier, with a plain reason.
  * When Android can't read a signer at all the check passes on that point and the installer decides, so a quirk of
  * one TV's package manager can never block an update that the installer would accept.
  */
@@ -24,7 +24,9 @@ internal object UpdateIdentity {
         if (archive.packageName != expectedPackage) return "download is for ${archive.packageName}, not $expectedPackage"
         val installed = installedSigners?.takeIf { it.isNotEmpty() } ?: return null
         val offered = archive.signers?.takeIf { it.isNotEmpty() } ?: return null
-        if (installed.size != 1 || installed.single().lowercase() !in offered.map { it.lowercase() }) return "download is signed by a different key"
+        // Any shared certificate will do: after a key rotation the history lists the old and the new one.
+        val offeredSet = offered.map { it.lowercase() }.toSet()
+        if (installed.none { it.lowercase() in offeredSet }) return "download is signed by a different key"
         return null
     }
 
