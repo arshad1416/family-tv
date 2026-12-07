@@ -31,7 +31,10 @@ import app.familytv.user.ChannelLists
 import app.familytv.user.Favourites
 import app.familytv.user.GlassPrefs
 import app.familytv.user.LastChannels
+import app.familytv.reminders.ReminderAlarms
+import app.familytv.reminders.ReminderWatcher
 import app.familytv.user.MyCategoryOrder
+import app.familytv.user.Reminders
 import app.familytv.user.SharedProgress
 import app.familytv.user.UserDb
 import app.familytv.user.Viewers
@@ -70,6 +73,9 @@ class FamilyTvApp : Application(), ImageLoaderFactory {
     val liveScores by lazy { LiveScores(portal) }
     val sportLabels by lazy { SportNowLabels(portal) }
     val viewers by lazy { Viewers(this) }
+    /** Programme reminders set on this TV, and the banner that announces them ([ReminderWatcher]). */
+    val reminders by lazy { Reminders(this) }
+    val reminderWatcher by lazy { ReminderWatcher(this) }
     val channelLists by lazy { ChannelLists(this, viewers) }
     /** TMDB's most-voted films and shows, for the order of search results. */
     val mostVoted by lazy { MostVoted(File(filesDir, "most_voted.json")) }
@@ -92,10 +98,13 @@ class FamilyTvApp : Application(), ImageLoaderFactory {
         ServerSwitch.init(this)
         TvLock.init(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityStarted(a: Activity) { started++ }
+            override fun onActivityStarted(a: Activity) { if (started++ == 0) reminderWatcher.foreground() }
             override fun onActivityStopped(a: Activity) {
                 // Leaving the app (or Exit): send the usage stats now, the next check-in may be a while.
-                if (--started == 0) scope.launch { Usage.send(portal) }
+                if (--started == 0) {
+                    reminderWatcher.background()
+                    scope.launch { Usage.send(portal) }
+                }
             }
             override fun onActivityCreated(a: Activity, b: Bundle?) = Unit
             override fun onActivityResumed(a: Activity) = Unit
@@ -103,6 +112,8 @@ class FamilyTvApp : Application(), ImageLoaderFactory {
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) = Unit
             override fun onActivityDestroyed(a: Activity) = Unit
         })
+        // Reminders survive a restart of the app: aim the alarm again.
+        scope.launch { ReminderAlarms.arm(this@FamilyTvApp) }
         // Background check-in while the app is closed: picks up portal changes and keeps lists fresh.
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "sync",

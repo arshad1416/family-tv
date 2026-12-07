@@ -80,6 +80,15 @@
 
         <receiver android:name=".update.InstallReceiver" android:exported="false" />
 
+        <!-- Programme reminders: the alarm, and re-aiming it after a restart or an update (see reminders/ReminderAlarms.kt). -->
+        <receiver android:name=".reminders.ReminderReceiver" android:exported="false" />
+        <receiver android:name=".reminders.ReminderBootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".start.OpenOnStartService"
             android:exported="false"
