@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import app.familytv.app
-import app.familytv.data.ProgramSearch
+import app.familytv.data.ProgrammeSearch
 import app.familytv.data.ProgrammeHit
 import app.familytv.data.displayName
 import app.familytv.data.searchProgrammes
@@ -70,7 +70,7 @@ internal fun openProgramme(ctx: Context, menus: ItemMenus, hit: ProgrammeHit) {
 
 /** "Today 8:00 PM", "Tomorrow 9:30 PM" or "Fri 7:00 PM" for [start]. */
 internal fun whenText(start: Long, now: Long): String =
-    "${ProgramSearch.dayWord(start, now)} ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(start))}"
+    "${ProgrammeSearch.dayWord(start, now)} ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(start))}"
 
 /** The second line of a result: its channel, and when it airs (or "Live now"). */
 internal fun hitLine(hit: ProgrammeHit, now: Long): String =

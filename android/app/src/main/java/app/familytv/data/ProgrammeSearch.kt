@@ -18,10 +18,13 @@ data class ProgrammeHit(val programme: ProgrammeEntity, val channel: ChannelEnti
  * [rank] then applies the exact rule and the order: title matches before episode-title matches,
  * better matches first ([SearchText.rank]), then the soonest start.
  */
-object ProgramSearch {
+object ProgrammeSearch {
     const val DAYS = 7
     const val LIMIT = 50
-    /** How many loosely matching programmes SQL hands to [rank]: a guide holds many airings of one show. */
+    /**
+     * How many loosely matching programmes SQL hands to [rank], soonest first: a guide holds many airings of one show,
+     * so a very common word can crowd a later title match out of these (the cut is before ranking).
+     */
     private const val CANDIDATES = 800
     private const val ACCENTED = "aeiou"
 
@@ -56,18 +59,18 @@ object ProgramSearch {
 
     /**
      * Pairs ranked programmes with the first channel of [channelsByEpg] that shows each (programmes
-     * of a guide no visible channel shows are dropped), at most [limit], one airing of a show per channel.
+     * of a guide no visible channel shows are dropped), at most [limit]. A show that airs again on the
+     * same channel counts once, at its soonest airing, so a daily news doesn't fill every place.
      */
     fun attach(ranked: List<ProgrammeEntity>, channelsByEpg: Map<String, List<ChannelEntity>>, limit: Int = LIMIT): List<ProgrammeHit> {
-        val seen = HashSet<String>()
-        val hits = ArrayList<ProgrammeHit>()
+        val soonest = LinkedHashMap<String, ProgrammeHit>()
         for (p in ranked) {
             val ch = channelsByEpg[p.epgId]?.firstOrNull() ?: continue
-            if (!seen.add("${p.epgId}\u0000${p.start}")) continue
-            hits += ProgrammeHit(p, ch)
-            if (hits.size >= limit) break
+            val key = "${ch.sourceId}/${ch.streamId}\u0000${p.title.trim().lowercase()}"
+            val seen = soonest[key]
+            if (seen == null || p.start < seen.programme.start) soonest[key] = ProgrammeHit(p, ch)
         }
-        return hits
+        return soonest.values.take(limit)
     }
 
     /** "Today", "Tomorrow" or the weekday ("Fri") of [start], as the viewer's clock counts days. */
@@ -83,16 +86,16 @@ object ProgramSearch {
 }
 
 /**
- * What's on that matches [q] (up to [ProgramSearch.LIMIT]), on channels in [visible] categories (by
+ * What's on that matches [q] (up to [ProgrammeSearch.LIMIT]), on channels in [visible] categories (by
  * source and category id) that [hidden] doesn't hide. The caller's list of visible categories is what keeps
  * a kids viewer, the parental lock and adult categories out.
  */
 suspend fun CatalogDao.searchProgrammes(q: String, now: Long, visible: Set<Pair<String, String>>, hidden: (ChannelEntity) -> Boolean): List<ProgrammeHit> {
-    val query = ProgramSearch.query(q, now, now + ProgramSearch.DAYS * 86_400_000L) ?: return emptyList()
+    val query = ProgrammeSearch.query(q, now, now + ProgrammeSearch.DAYS * 86_400_000L) ?: return emptyList()
     // A little more than the limit survives the channel filter ("on a channel I can't see" is common).
-    val ranked = ProgramSearch.rank(rawProgrammes(query), q).take(ProgramSearch.LIMIT * 6)
+    val ranked = ProgrammeSearch.rank(rawProgrammes(query), q).take(ProgrammeSearch.LIMIT * 6)
     val byEpg = ranked.map { it.epgId }.distinct().chunked(500).flatMap { channelsByEpg(it) }
         .filter { (it.sourceId to it.categoryId) in visible && !hidden(it) }
         .groupBy { it.epgId.orEmpty() }
-    return ProgramSearch.attach(ranked, byEpg)
+    return ProgrammeSearch.attach(ranked, byEpg)
 }
