@@ -132,8 +132,6 @@ internal fun RecordingsStrip() {
     }
 }
 
-private fun Modifier.widthIn(min = 200.gx, max = 200.gx): Modifier = this.then(Modifier.widthIn(min = 200.gx, max = 200.gx))
-
 /** Settings: the space recordings use, each recording (select to delete or cancel), and Delete all. */
 @Composable
 internal fun RecordingsPanel() {
