@@ -24,7 +24,7 @@ private fun prog(epg: String, title: String, startH: Long, sub: String? = null, 
 /** What's on search: ranking and channel mapping as pure rules, then the whole thing through a real (in-memory) guide. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
-class ProgramSearchTest {
+class ProgrammeSearchTest {
     private lateinit var db: AppDb
     private val dao get() = db.catalog()
 
@@ -47,7 +47,7 @@ class ProgramSearchTest {
             prog("a", "Hockey", 9),
             prog("a", "Cooking Show", 0),
         )
-        val ranked = ProgramSearch.rank(rows, "hockey")
+        val ranked = ProgrammeSearch.rank(rows, "hockey")
         // The exact title first, then titles that start with it by start time, then the episode-title match.
         assertEquals(listOf("Hockey", "Hockey Night in Canada", "Hockey Night in Canada", "Sportsnet Central"), ranked.map { it.title })
         assertEquals(listOf(9L, 2L, 5L, 1L), ranked.map { (it.start - NOW) / HOUR })
@@ -56,27 +56,38 @@ class ProgramSearchTest {
     @Test
     fun matchingIgnoresCaseAccentsAndKeepsJoinedSpellings() {
         val rows = listOf(prog("a", "Pokémon: Indigo League", 1), prog("a", "Spider-Man", 2), prog("a", "Law & Order", 3), prog("a", "Pokerface", 4))
-        assertEquals(listOf("Pokémon: Indigo League"), ProgramSearch.rank(rows, "POKEMON").map { it.title })
-        assertEquals(listOf("Spider-Man"), ProgramSearch.rank(rows, "spiderman").map { it.title })
-        assertEquals(listOf("Law & Order"), ProgramSearch.rank(rows, "law and order").map { it.title })
+        assertEquals(listOf("Pokémon: Indigo League"), ProgrammeSearch.rank(rows, "POKEMON").map { it.title })
+        assertEquals(listOf("Spider-Man"), ProgrammeSearch.rank(rows, "spiderman").map { it.title })
+        assertEquals(listOf("Law & Order"), ProgrammeSearch.rank(rows, "law and order").map { it.title })
         // Every word must start a word: "law" alone is fine, "aw" is not.
-        assertTrue(ProgramSearch.rank(rows, "aw").isEmpty())
+        assertTrue(ProgrammeSearch.rank(rows, "aw").isEmpty())
     }
 
     @Test
     fun aQueryWithNoWordsSearchesNothing() {
-        assertNull(ProgramSearch.query("  -- ", NOW, NOW + HOUR))
+        assertNull(ProgrammeSearch.query("  -- ", NOW, NOW + HOUR))
     }
 
     @Test
-    fun aProgrammeShownOnNoVisibleChannelIsDroppedAndAnAiringIsListedOncePerGuideId() {
+    fun aProgrammeShownOnNoVisibleChannelIsDropped() {
         val a = channel("1", "CBC", 1, "a")
-        val hd = channel("2", "CBC HD", 2, "a")
-        val ranked = listOf(prog("a", "News", 1), prog("a", "News", 1), prog("zz", "News", 1), prog("a", "News", 2))
-        val hits = ProgramSearch.attach(ranked, mapOf("a" to listOf(a, hd)))
-        assertEquals(listOf(1L, 2L), hits.map { (it.programme.start - NOW) / HOUR })
-        assertEquals(listOf(a, a), hits.map { it.channel })
-        assertEquals(1, ProgramSearch.attach(ranked, mapOf("a" to listOf(a)), limit = 1).size)
+        val ranked = listOf(prog("a", "News", 1), prog("zz", "News", 1))
+        val hits = ProgrammeSearch.attach(ranked, mapOf("a" to listOf(a)))
+        assertEquals(listOf(a), hits.map { it.channel })
+        assertEquals(1, ProgrammeSearch.attach(listOf(prog("a", "News", 1), prog("a", "Weather", 1)), mapOf("a" to listOf(a)), limit = 1).size)
+    }
+
+    @Test
+    fun aShowAiringAgainOnTheSameChannelCountsOnceAtItsSoonestAiring() {
+        val cbc = channel("1", "CBC", 1, "a")
+        val ctv = channel("2", "CTV", 2, "b")
+        // Ranked order, not start order: the later airing comes first here.
+        val ranked = listOf(prog("a", "The National", 20), prog("a", "The National", 3), prog("a", "the national ", 44), prog("b", "The National", 5), prog("a", "News", 6))
+        val hits = ProgrammeSearch.attach(ranked, mapOf("a" to listOf(cbc), "b" to listOf(ctv)))
+        assertEquals(listOf("CBC" to 3L, "CTV" to 5L, "CBC" to 6L), hits.map { it.channel.name to (it.programme.start - NOW) / HOUR })
+        // Fifty airings of one show leave room for the others.
+        val many = (1..60L).map { prog("a", "News", it) } + prog("a", "News Hour", 70)
+        assertEquals(listOf("News", "News Hour"), ProgrammeSearch.attach(many, mapOf("a" to listOf(cbc))).map { it.programme.title })
     }
 
     @Test
@@ -84,13 +95,13 @@ class ProgramSearchTest {
         val zone = ZoneId.of("America/Toronto")
         val now = java.time.ZonedDateTime.of(2026, 12, 7, 20, 0, 0, 0, zone).toInstant().toEpochMilli()
         fun at(day: Int, hour: Int) = java.time.ZonedDateTime.of(2026, 12, day, hour, 30, 0, 0, zone).toInstant().toEpochMilli()
-        assertEquals("Today", ProgramSearch.dayWord(at(7, 23), now, zone))
-        assertEquals("Tomorrow", ProgramSearch.dayWord(at(8, 1), now, zone))
+        assertEquals("Today", ProgrammeSearch.dayWord(at(7, 23), now, zone))
+        assertEquals("Tomorrow", ProgrammeSearch.dayWord(at(8, 1), now, zone))
         // Late tonight past midnight is tomorrow by the viewer's clock, not 24 hours on.
-        assertEquals("Tomorrow", ProgramSearch.dayWord(at(8, 23), now, zone))
+        assertEquals("Tomorrow", ProgrammeSearch.dayWord(at(8, 23), now, zone))
         // 11 December 2026 is a Friday.
         assertEquals(java.time.DayOfWeek.FRIDAY, java.time.LocalDate.of(2026, 12, 11).dayOfWeek)
-        assertTrue(ProgramSearch.dayWord(at(11, 9), now, zone).let { it !in listOf("Today", "Tomorrow") })
+        assertTrue(ProgrammeSearch.dayWord(at(11, 9), now, zone).let { it !in listOf("Today", "Tomorrow") })
     }
 
     @Test
