@@ -66,9 +66,11 @@ import app.familytv.usage.TrackScreen
 import app.familytv.usage.Usage
 import kotlinx.coroutines.delay
 
-/** Lantern's left rail, top to bottom, and the page each one opens (Movies, TV Shows, Live TV and Sports reuse their glass tab's search and usage). */
+/** Lantern's left rail, top to bottom, and the page each one opens (Movies, TV Shows, Live TV and Sports reuse their glass tab's search and usage; Search searches them all). */
 internal enum class LanternDest(val label: String, val tab: GlassTab?, val usage: Usage.Screen, private val path: String) {
     Home("Home", GlassTab.Home, Usage.Screen.HOME, "M3 11l9-7 9 7v9h-6v-6H9v6H3z"),
+    /** Everything at once: channels, what's on, films and shows ([SearchScreen]). The other pages' own boxes search just that page. */
+    Search("Search", null, Usage.Screen.SEARCH, "M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM16 16l5 5"),
     Live("Live TV", GlassTab.Live, Usage.Screen.LIVE, "M3 6h18v12H3zM8 21h8M10 10l5 2-5 2z"),
     Sports("Sports", GlassTab.Sports, Usage.Screen.SPORTS, "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5l-5.4 3 1.2-6L3.3 9.3l6.1-.7z"),
     Movies("Movies", GlassTab.Movies, Usage.Screen.MOVIES, "M4 4h16v16H4zM4 9h16M4 15h16M9 4v16M15 4v16"),
@@ -92,7 +94,7 @@ internal fun lanternIcon(name: String, path: String): ImageVector =
 private val TowerIcon: ImageVector by lazy { lanternIcon("Tower", "M9 3h6M8 7h8l2 11H6zM10 21h4M12 11v3") }
 
 /**
- * The Lantern look's home (design == LANTERN; Classic keeps [GlassHome]): a left rail of Home, Live TV, Sports, Movies,
+ * The Lantern look's home (design == LANTERN; Classic keeps [GlassHome]): a left rail of Home, Search, Live TV, Sports, Movies,
  * TV Shows, Guide and Settings over each one's page. OK on a rail item opens its page and moves into it, Right goes into the open page, Back from a page to the
  * rail, Back on another item to Home, and Back on Home asks before leaving. Each page keeps its place while another is open.
  * It uses the same shell as the glass home, so every page that reads the shell (search, the dark pages, the bar) works unchanged.
@@ -232,6 +234,7 @@ private fun LanternPage(dest: LanternDest, vm: MainViewModel, config: DeviceConf
             if (tab != null) GlassGlow(tab.glow)
             when (dest) {
                 LanternDest.Home -> LanternMain(vm, profile, who)
+                LanternDest.Search -> SearchScreen(vm, profile)
                 LanternDest.Live -> LiveTab(vm, profile)
                 LanternDest.Sports -> SportsTab(profile)
                 LanternDest.Movies -> VodTab(vm, profile, Kind.MOVIE)
