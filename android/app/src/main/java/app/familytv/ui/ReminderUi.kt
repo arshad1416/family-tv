@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import app.familytv.app
 import app.familytv.data.ChannelEntity
+import app.familytv.data.displayName
 import app.familytv.reminders.ReminderAlarms
 import app.familytv.sync.NewEpisodes
 import app.familytv.user.Reminder
