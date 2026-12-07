@@ -187,7 +187,10 @@ internal fun LanternHome(vm: MainViewModel, config: DeviceConfig) {
                             Modifier.onFocusChanged { railFocused = it.hasFocus },
                         )
                     }
-                    Box(Modifier.weight(1f).fillMaxHeight().focusRequester(pageFocus).restoresFocus(entry)) {
+                    // The restorer needs its own focus group. Without one its "enter" applied to every focusable below
+                    // that had no group of its own, the Live TV channel rows among them: any move into the list (Down,
+                    // OK on a country, a request) was turned back to the category chip last left (LanternLiveFocusTest).
+                    Box(Modifier.weight(1f).fillMaxHeight().focusRequester(pageFocus).restoresFocus(entry).focusGroup()) {
                         pages.SaveableStateProvider(dest.name) {
                             TrackScreen(dest.usage)
                             LanternPage(dest, vm, config, profile, viewer?.name)
