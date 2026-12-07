@@ -17,6 +17,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val hb = app.portal.heartbeat(PlaybackStatus.snapshot())
             app.commands.runAll(config.commands, config.profile)
             runCatching { app.sharedProgress.sync() }
+            runCatching { app.sharedState.sync() }
             runCatching { Updater.check(app, hb.latestApp ?: config.latestApp, visible = app.visible) }
                 .onSuccess { PlaybackStatus.update = it }
             val stale = System.currentTimeMillis() - (app.db.catalog().sources().minOfOrNull { it.lastRefresh } ?: 0) > 12 * 3600_000
