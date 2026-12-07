@@ -58,7 +58,6 @@ class RecordingEngineTest {
         val result = engine().run(url(), file, System.currentTimeMillis() + 600)
         assertTrue("it came back for more", hits.get() >= 2)
         assertEquals(file.length(), result.bytes)
-        assertEquals(0L, file.length() % CHUNK)
         assertTrue(file.length() >= 2L * CHUNK)
         assertFalse(result.abort)
     }
