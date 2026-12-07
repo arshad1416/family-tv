@@ -112,8 +112,8 @@ private val NEWS_CHANNEL = Regex(
     RegexOption.IGNORE_CASE,
 )
 
-/** Countries that lead Live TV's country column, in this order; the rest follow by channel count. */
-val LEADING_COUNTRIES = listOf("Canada", "USA", "UK", "India", "Pakistan", "Iran", "Philippines")
+/** Countries that lead Live TV's country column, in this order; the rest follow alphabetically. */
+val LEADING_COUNTRIES = listOf("Canada", "USA", "UK", "Bangladesh", "India", "Japan", "Pakistan", "Philippines")
 
 /** "Other" in the country column: categories whose name gives no country. */
 const val OTHER_COUNTRY = "Other"
@@ -183,10 +183,10 @@ fun liveCountry(name: String): String? {
     }
 }
 
-/** The live country column's order: [LEADING_COUNTRIES], then by [count] (most first), then [OTHER_COUNTRY]. */
+/** The live country column's order: [LEADING_COUNTRIES], then the rest alphabetically (case-insensitive), then [OTHER_COUNTRY]. */
 fun orderCountries(count: Map<String, Int>): List<String> =
     count.keys.sortedWith(
-        compareBy<String>({ it == OTHER_COUNTRY }, { LEADING_COUNTRIES.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { -(count[it] ?: 0) }, { it }),
+        compareBy<String>({ it == OTHER_COUNTRY }, { LEADING_COUNTRIES.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.lowercase() }, { it }),
     )
 
 /**

@@ -89,9 +89,26 @@ class GlassCatalogTest {
     }
 
     @Test
-    fun leadingCountriesComeFirstThenByCount() {
-        val order = orderCountries(mapOf("Germany" to 40, OTHER_COUNTRY to 90, "UK" to 10, "Canada" to 5, "Arabic" to 70))
-        assertEquals(listOf("Canada", "UK", "Arabic", "Germany", OTHER_COUNTRY), order)
+    fun leadingCountriesComeFirstThenAlphabetically() {
+        val order = orderCountries(
+            mapOf(
+                OTHER_COUNTRY to 90, "Iran" to 1, "Germany" to 40, "Japan" to 2, "Bangladesh" to 3,
+                "USA" to 4, "Canada" to 5, "Philippines" to 6, "UK" to 10, "India" to 7,
+                "Pakistan" to 8, "Arabic" to 70,
+            ),
+        )
+        assertEquals(
+            listOf(
+                "Canada", "USA", "UK", "Bangladesh", "India", "Japan", "Pakistan", "Philippines",
+                "Arabic", "Germany", "Iran", OTHER_COUNTRY,
+            ),
+            order,
+        )
+    }
+
+    @Test
+    fun otherCountriesSortCaseInsensitively() {
+        assertEquals(listOf("albania", "Brazil"), orderCountries(mapOf("albania" to 1, "Brazil" to 2)))
     }
 
     @Test
