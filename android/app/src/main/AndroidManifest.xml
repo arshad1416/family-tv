@@ -31,6 +31,8 @@
         <package android:name="com.amazon.firetv.youtube" />
         <package android:name="com.google.android.youtube" />
         <package android:name="com.justwatch.justwatch" />
+        <!-- Family TV+, to check who is handing a TV over ([app.familytv.transfer.TransferSender]). -->
+        <package android:name="app.familytv.rdplus" />
         <!-- Voice search on the TV's search pills. -->
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />

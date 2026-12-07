@@ -63,6 +63,7 @@ import app.familytv.start.OpenOnStart
 import app.familytv.sync.CommandRunner
 import app.familytv.sync.TvLock
 import app.familytv.transfer.Transfer
+import app.familytv.transfer.TransferSender
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -189,10 +190,13 @@ class MainActivity : ComponentActivity() {
         playLive(this, source, category, 0, stream)
     }
 
-    /** A move code from the Rust app ([Transfer]), read once. */
+    /** A move code from the Rust app or Family TV+ ([Transfer], [TransferSender]), read once; a sender that isn't believed is dropped. */
     private fun takeTransfer(intent: Intent?) {
         val code = intent?.getStringExtra(Transfer.EXTRA) ?: return
+        val from = intent.getStringExtra(TransferSender.FROM_EXTRA)
         intent.removeExtra(Transfer.EXTRA)
+        intent.removeExtra(TransferSender.FROM_EXTRA)
+        if (!TransferSender.allows(this, from, callingPackage)) return
         vm.transfer(code)
     }
 

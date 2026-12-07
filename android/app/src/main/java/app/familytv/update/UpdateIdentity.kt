@@ -30,9 +30,9 @@ internal object UpdateIdentity {
         return null
     }
 
-    /** Installed app's signing certificate digests, or null when Android won't say. */
-    fun installedSigners(context: Context): List<String>? = runCatching {
-        digests(context.packageManager.getPackageInfo(context.packageName, flags()))
+    /** [packageName]'s (default this app's) signing certificate digests, or null when it isn't installed or Android won't say. */
+    fun installedSigners(context: Context, packageName: String = context.packageName): List<String>? = runCatching {
+        digests(context.packageManager.getPackageInfo(packageName, flags()))
     }.getOrNull()
 
     /** [apk]'s package and certificate digests; a missing file or one that isn't an app has no package. */
