@@ -79,19 +79,22 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
     val series = keys(categories(profile, Kind.SERIES))
     val q = query.trim()
     val log = rememberSearchLog()
-    val results by produceState(Results(), q, live, movies, series) {
+    val setup = rememberChannelSetup()
+    val results by produceState(Results(), q, live, movies, series, setup) {
         delay(300) // let typing settle
         value = if (q.length < 2) Results() else {
             val m = dao.searchMovies(q, LIMIT * 3).filter { (it.sourceId to it.categoryId) in movies }.take(LIMIT)
             val s = dao.searchSeries(q, LIMIT * 3).filter { (it.sourceId to it.categoryId) in series }.take(LIMIT)
             Results(
-                dao.searchChannels(q, LIMIT * 3).filter { (it.sourceId to it.categoryId) in live }.take(LIMIT),
+                dao.searchChannels(q, LIMIT * 3).filter { (it.sourceId to it.categoryId) in live }.withoutHidden(setup).take(LIMIT),
                 m, s,
             )
         }
         if (q.length >= 2) log.settled(q, value.count) else log.ended()
     }
     val progs = rememberProgrammes(results.channels)
+    val onTv by rememberProgrammeHits(q, live, setup)
+    val menus = LocalItemMenus.current
     val favs = rememberFavourites()
     val favKeys = rememberFavouriteKeys(favs)
     val showFavs = ShowFavourites(rememberFavouriteShowRows(favs))
@@ -120,7 +123,7 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
                             .border(if (fieldFocused) 3.dp else 1.dp, if (fieldFocused) Tv.Accent else Tv.Line, shape)
                             .padding(horizontal = 24.dp, vertical = 14.dp),
                     ) {
-                        if (query.isEmpty()) Text("Channels, movies or series", fontSize = 20.sp, color = Tv.Muted)
+                        if (query.isEmpty()) Text("Channels, what's on, movies or series", fontSize = 20.sp, color = Tv.Muted)
                         inner()
                     }
                 },
@@ -131,7 +134,7 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
             )
             Spacer(Modifier.height(12.dp))
             val r = results
-            if (q.length >= 2 && r.channels.isEmpty() && films.isEmpty() && shows.isEmpty()) Text("No matches for \"$q\".", fontSize = 17.sp, color = Tv.Muted)
+            if (q.length >= 2 && r.channels.isEmpty() && onTv.isEmpty() && films.isEmpty() && shows.isEmpty()) Text("No matches for \"$q\".", fontSize = 17.sp, color = Tv.Muted)
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
                 if (r.channels.isNotEmpty()) item("ch") {
                     Shelf("Channels") {
@@ -141,6 +144,13 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
                                 favourite = Favourites.key(Kind.LIVE, c.sourceId, c.streamId) in favKeys,
                                 onFavourite = { toggleFavourite(ctx, Kind.LIVE, c.sourceId, c.streamId, c.name) },
                             ) { log.picked(i); playLive(ctx, c.sourceId, c.categoryId, 0, c.streamId) }
+                        }
+                    }
+                }
+                if (onTv.isNotEmpty()) item("tv") {
+                    Shelf("On TV") {
+                        itemsIndexed(onTv, key = { _, h -> "${h.programme.epgId}/${h.programme.start}" }) { _, h ->
+                            ProgrammeCard(h) { openProgramme(ctx, menus, h) }
                         }
                     }
                 }

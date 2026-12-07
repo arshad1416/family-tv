@@ -67,6 +67,34 @@ passwords on a remote, and when a TV goes black the portal tells you why.
 - **Favourites:** hold OK (or press Menu) on any channel, movie or series to add or remove it; on a
   phone or tablet tap the heart. Live TV, Movies and Series each get a *Favourites* category at the
   top, and Home a *Favourites* row. Favourites survive channel reloads.
+- **Hide channels and channel groups:** on Live TV, hold OK (or press Menu) on a channel for its menu: favourite
+  it, *Hide this channel*, or add it to one of your groups. Hidden channels leave Live TV, Favourites, search,
+  Sports, the guide and Up/Down zapping (and Left's last channel skips them); a channel opened by name still plays.
+  Groups ("Dad's news", up to 20 of up to 300 channels) appear after *Favourites* in the Category column, in the
+  order you made them; an empty one says *Hold OK on a channel to add it.* In Settings, *Channel groups* makes,
+  renames and deletes groups, takes channels out of them and unhides channels. Each viewer has their own, kept
+  on this TV; a kids viewer sees the groups made for them but can't hide, unhide or group anything.
+- **Search what's on:** the top bar's search on Live TV and Sports, and the Search page, also search the guide
+  (now to a week ahead) by programme or episode title, matching like channel search (case, accents, "&" and
+  "and", "spiderman" for Spider-Man). Results show the programme, its channel, the day and time, and *Live now*;
+  OK plays a live one, and on a later one offers *Go to channel* and *Remind me* (reminders come next). Hidden
+  channels, hidden categories, the parental lock and kids viewers apply as for channel search.
+- **Programme reminders:** hold OK on a programme still to come in the guide (the TV guide or the player's guide),
+  or open one from search, and choose *Remind me* (*Cancel reminder* where one is set; a bell marks them in the guide).
+  Two minutes before it starts, a banner on any screen, the player included, says "News starts in 2 min on CBC" with
+  *Switch* and *Dismiss*; it hides itself after 30 seconds and never changes channel by itself (Left and Right move
+  between the buttons, OK presses the lit one, Dismiss to begin with, Back dismisses). The line has one stream, so
+  Switch stops what is playing. With the app closed, a notification opens the app on that channel instead. Settings,
+  *Upcoming reminders*, lists and cancels them. Up to 100, kept on this TV through restarts; the alarm is inexact
+  (no exact-alarm permission) and re-aimed after a restart or an update.
+- **Replay, pause and rewind live TV:** on a channel that keeps catch-up (Xtream `tv_archive`, or an M3U with
+  `catchup` / `catchup-source`), hold OK on the programme on air in the guide for *Watch from the start*, or for
+  *Earlier on this channel* (what finished within the channel's days). The player's Pause holds the picture: a
+  pause of more than a few seconds reopens the channel as a replay from where it stopped, with a "-12:30 behind
+  live" pill and *Go live*. Rewind and Fast-forward (or Left and Right once behind live) move 10 seconds a press,
+  never past the channel's catch-up days. Other channels keep five minutes already played (about 150 MB, less on
+  low-RAM boxes) and can be rewound inside that when the stream allows seeking. A replay takes the place of the live
+  picture: the line allows one stream. The guide now keeps the last 24 hours of programmes for this.
 - **Categories** (next to Home): choose Live TV, Movies or Series, then one of its categories. Each
   section ends with *Adult Content*, which holds the adult categories. It asks for the profile's
   parental PIN, and once it's entered (there or under Settings' *Enter PIN*) it opens without asking

@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.tv.material3.Icon
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -104,9 +108,10 @@ fun GuideScreen(vm: MainViewModel, profile: Profile) {
     LaunchedEffect(cats) { if (cat == null || cat !in cats) cat = visible.firstOrNull() }
     val favs = rememberFavourites()
     val favKeys = rememberFavouriteKeys(favs)
-    val favChannels = rememberFavouriteChannels(favs, visible)
+    val setup = rememberChannelSetup()
+    val favChannels = rememberFavouriteChannels(favs, visible).let { all -> remember(all, setup) { all.withoutHidden(setup) } }
     val inCategory by remember(cat) {
-        cat?.takeUnless { it.isFavourites }?.let { ctx.app.db.catalog().channels(it.sourceId, it.categoryId) } ?: flowOf(emptyList())
+        (cat?.takeUnless { it.isFavourites }?.let { ctx.app.db.catalog().channels(it.sourceId, it.categoryId) } ?: flowOf(emptyList())).withoutHidden(ctx)
     }.collectAsState(initial = emptyList())
     val showingFavourites = cat?.isFavourites == true
     val listed = if (showingFavourites) favChannels else inCategory
@@ -293,6 +298,9 @@ internal fun GuideRow(
     playing: Boolean = false,
 ) {
     val end = start + HOURS * 3_600_000L
+    val ctx = LocalContext.current
+    val menus = LocalItemMenus.current
+    val reminded = rememberReminderIds()
     CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll) {
         Row(Modifier.fillMaxWidth().height(d.rowH)) {
             if (compact) {
@@ -324,9 +332,25 @@ internal fun GuideRow(
                     }
                     cells.forEachIndexed { i, p ->
                         val s = maxOf(p.start, start)
+                        val later = p.start > now.value
                         GuideCell(
                             p.title, "${time(p.start)} – ${time(p.stop)}", d.span(s - start), d.span(minOf(p.stop, end) - s),
-                            onAir = p.start <= now.value && now.value < p.stop, entryPoint(entry && i == 0), { onFocus(p) }, onPlay, onFavourite,
+                            onAir = p.start <= now.value && now.value < p.stop, entryPoint(entry && i == 0), { onFocus(p) }, onPlay,
+                            // Hold OK on a programme still to come: remind me of it (or the channel's favourite); on one airing, as before.
+                            onLongClick = if (!later) ({
+                                val replay = replayActions(ctx, menus, c, p.epgId, (p.start to p.stop).takeIf { p.start <= now.value && now.value < p.stop }, p.title)
+                                if (replay.isEmpty()) onFavourite()
+                                else menus.open = ItemMenu(p.title, replay + ((if (favourite) "♥  Remove channel from Favourites" else "♡  Add channel to Favourites") to onFavourite))
+                            }) else ({
+                                menus.open = ItemMenu(
+                                    p.title,
+                                    listOf(
+                                        reminderAction(ctx, c, p.epgId, p.title, p.start, p.stop),
+                                        (if (favourite) "♥  Remove channel from Favourites" else "♡  Add channel to Favourites") to onFavourite,
+                                    ),
+                                )
+                            }),
+                            reminded = reminderId(c, p.start) in reminded,
                         )
                     }
                 }
@@ -336,14 +360,17 @@ internal fun GuideRow(
 }
 
 @Composable
-private fun GuideCell(title: String, times: String?, x: Dp, w: Dp, onAir: Boolean, modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun GuideCell(title: String, times: String?, x: Dp, w: Dp, onAir: Boolean, modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit, onLongClick: () -> Unit, reminded: Boolean = false) {
     // Holding OK (or Menu, or a long press) on any cell favourites its channel, so the guide can stand in for the channel list.
     FocusBox(
         onClick = onClick, onFocus = onFocus, onLongClick = onLongClick, color = if (onAir) Tv.Raised else Tv.Panel, shape = RoundedCornerShape(6.dp),
         modifier = modifier.offset(x = x).width((w - 3.dp).coerceAtLeast(4.dp)).fillMaxHeight(),
     ) { focused ->
         Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (reminded) Icon(Icons.Filled.Notifications, contentDescription = "Reminder set", tint = Tv.Accent, modifier = Modifier.padding(end = 4.dp).size(14.dp))
+                Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             times?.let { Text(it, fontSize = 12.sp, maxLines = 1, color = if (focused) Tv.Text else Tv.Muted) }
         }
     }

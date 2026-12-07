@@ -64,13 +64,16 @@ import app.familytv.data.CategoryEntity
 import app.familytv.data.ChannelEntity
 import app.familytv.data.Kind
 import app.familytv.data.NowNext
+import app.familytv.data.ProgrammeHit
 import app.familytv.data.displayName
 import app.familytv.data.searchChannels
 import app.familytv.portal.Profile
 import app.familytv.usage.TrackScreen
 import app.familytv.usage.Usage
 import app.familytv.usage.rememberSearchLog
+import app.familytv.user.ChannelGroup
 import app.familytv.user.Favourites
+import app.familytv.user.FavouriteEntity
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -118,19 +121,21 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
     val cats = categories(profile, Kind.LIVE, liveTv = true)
     val favs = rememberFavourites()
     val favKeys = rememberFavouriteKeys(favs)
-    val favChannels = rememberFavouriteChannels(favs, cats)
+    val setup = rememberChannelSetup()
+    val favChannels = rememberFavouriteChannels(favs, cats).let { all -> remember(all, setup) { all.withoutHidden(setup) } }
     val byGenre = remember(cats) { cats.groupBy { LiveGenre.of(it.name, isAdult(it)) } }
     // All Countries: every channel on the line by country, whatever its category says; adult ones keep their own genre.
     val allCats = remember(cats) { cats.filterNot(::isAdult) }
     val genres = buildList {
         if (allCats.isNotEmpty()) add(ALL)
         if (favChannels.isNotEmpty()) add(FAVOURITES)
+        setup.groups.forEach { add(groupEntry(it)) }
         LiveGenre.entries.forEach { if (byGenre[it] != null) add(it.label) }
     }
     if (genres.isEmpty()) return EmptyState("No channels on this line.")
     var genre by rememberSaveable { mutableStateOf<String?>(null) }
     var country by rememberSaveable { mutableStateOf<String?>(null) }
-    val g = genre?.takeIf { it in genres } ?: genres.first()
+    val g = chosenGenre(genre, genres)
     val genreCats = if (g == ALL) allCats else LiveGenre.entries.firstOrNull { it.label == g }?.let { byGenre[it] }.orEmpty()
     // Counts come from one COUNT query and only the picked country's channels are read, so the page
     // opens without reading the whole line (All Countries was every channel the provider has).
@@ -143,21 +148,26 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
         val where = allCats.associate { it.listKey to countryOf(it) }
         elsewhere.groupBy { where[it.sourceId to it.categoryId] ?: OTHER_COUNTRY }
     }
-    val counts: Map<String, Int> = remember(g, perCategory, catsByCountry, newsByCountry, favChannels) {
-        if (g == FAVOURITES) mapOf(ALL to favChannels.size) else countryCounts(catsByCountry, perCategory.orEmpty(), newsByCountry.mapValues { it.value.size })
+    // A group of the viewer's own, resolved to today's channels the way Favourites are.
+    val group = if (g.startsWith(GROUP_PREFIX)) setup.group(g.removePrefix(GROUP_PREFIX)) else null
+    val members = remember(group) { group?.channels.orEmpty().map { FavouriteEntity(Kind.LIVE, it.sourceId, it.streamId, it.name, 0L) } }
+    val groupChannels = rememberFavouriteChannels(members, cats).let { all -> remember(all, setup) { all.withoutHidden(setup) } }
+    val counts: Map<String, Int> = remember(g, perCategory, catsByCountry, newsByCountry, favChannels, groupChannels) {
+        if (g == FAVOURITES) mapOf(ALL to favChannels.size) else if (group != null) mapOf(ALL to groupChannels.size) else countryCounts(catsByCountry, perCategory.orEmpty(), newsByCountry.mapValues { it.value.size })
     }
     val countries = remember(counts) { orderCountries(counts) }
     val c = country?.takeIf { it in countries } ?: countries.firstOrNull()
     val own = rememberChannels(dao, remember(c, catsByCountry) { c?.let { catsByCountry[it] }.orEmpty() })
-    val channels = remember(g, c, own, newsByCountry, favChannels) {
-        when (g) {
-            FAVOURITES -> favChannels
+    val channels = remember(g, c, own, newsByCountry, favChannels, groupChannels, setup) {
+        when {
+            g == FAVOURITES -> favChannels
+            group != null -> groupChannels
             // A country's whole list leads with its broadcast networks, each one's channels together.
-            ALL -> networksFirst(c, own.orEmpty())
-            else -> own.orEmpty() + newsByCountry[c].orEmpty()
+            g == ALL -> networksFirst(c, own.orEmpty()).withoutHidden(setup)
+            else -> (own.orEmpty() + newsByCountry[c].orEmpty()).withoutHidden(setup)
         }
     }
-    val loading = g != FAVOURITES && (perCategory == null || own == null)
+    val loading = g != FAVOURITES && group == null && (perCategory == null || own == null)
 
     val hoverGenre = remember { mutableStateOf<String?>(null) }
     val hoverCountry = remember { mutableStateOf<String?>(null) }
@@ -183,13 +193,13 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
                 LazyColumn(Modifier.weight(1f).onFocusChanged { if (!it.hasFocus) hoverGenre.value = null }, verticalArrangement = Arrangement.spacedBy(6.gx), contentPadding = BUBBLE_ROOM) {
                     items(genres, key = { it }) { x ->
                         // Right goes to the chosen country, not whichever sits level with this genre.
-                        GlassRowItem(x, x == g, { genre = x; country = null }, entryPoint(x == g).focusProperties { right = toCountry.orNearest }, onFocus = { hoverGenre.value = x })
+                        GlassRowItem(setup.group(x.removePrefix(GROUP_PREFIX))?.name?.takeIf { x.startsWith(GROUP_PREFIX) } ?: x, x == g, { genre = x; country = null }, entryPoint(x == g).focusProperties { right = toCountry.orNearest }, onFocus = { hoverGenre.value = x })
                     }
                     item(TV_GUIDE) { GlassRowItem(TV_GUIDE, false, onGuide, onFocus = { hoverGenre.value = TV_GUIDE }) }
                 }
             }
             GlassColumnPanel(Modifier.width(200.gx).fillMaxHeight()) {
-                GlassLabel(if (g == ALL) "Country" else "$g · Country")
+                GlassLabel(if (g == ALL) "Country" else "${group?.name ?: g} · Country")
                 LazyColumn(Modifier.weight(1f).onFocusChanged { if (!it.hasFocus) hoverCountry.value = null }, verticalArrangement = Arrangement.spacedBy(6.gx), contentPadding = BUBBLE_ROOM) {
                     items(countries, key = { it }) { x ->
                         GlassRowItem(
@@ -201,7 +211,7 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
                     }
                 }
             }
-            ChannelBrowser(channels, favKeys, Modifier.weight(1f), side = false, header = null, loading = loading, arrival = toChannels, leftTo = toCountry, backTo = profile)
+            ChannelBrowser(channels, favKeys, Modifier.weight(1f), side = false, header = null, loading = loading, arrival = toChannels, leftTo = toCountry, backTo = profile, inGroup = group)
         }
     }
 }
@@ -218,11 +228,12 @@ private fun RecentStrip(profile: Profile, visible: List<CategoryEntity>) {
     val last = ctx.app.lastChannels
     // The player records each channel as it starts, so coming back from it refreshes the row.
     val changed by last.changes.collectAsState()
+    val setup = rememberChannelSetup()
     var rows by remember { mutableStateOf(emptyList<ChannelEntity>()) }
-    LaunchedEffect(changed, visible, profile) {
+    LaunchedEffect(changed, visible, profile, setup) {
         val ok = visible.mapTo(HashSet()) { it.sourceId to it.categoryId }
         val dao = ctx.app.db.catalog()
-        rows = last.recent(profile).mapNotNull { dao.channel(it.sourceId, it.streamId) }.filter { (it.sourceId to it.categoryId) in ok }
+        rows = last.recent(profile).mapNotNull { dao.channel(it.sourceId, it.streamId) }.filter { (it.sourceId to it.categoryId) in ok }.withoutHidden(setup)
     }
     if (rows.isEmpty()) return
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -296,6 +307,9 @@ private fun rememberNewsElsewhere(dao: CatalogDao, cats: List<CategoryEntity>): 
     return rows
 }
 
+/** The category-column entry showing: [picked] while it's still listed, else the first (a group deleted, or another viewer's, falls back to All Countries). */
+internal fun chosenGenre(picked: String?, genres: List<String>): String = picked?.takeIf { it in genres } ?: genres.first()
+
 private const val KEPT_COUNTS = "live/counts"
 private const val KEPT_CHANNELS = "live/channels"
 private const val KEPT_NEWS = "live/news"
@@ -303,7 +317,7 @@ private const val KEPT_NEWS = "live/news"
 /**
  * The channel list and the focused channel: on Live TV its preview over its guide, right of the
  * list; on Sports and in search results ([side]) just the preview, left of it. OK plays a channel (Up and Down then zap
- * through its own category); hold OK (or Menu) favourites it.
+ * through its own category); hold OK (or Menu) opens its menu: favourite, hide, groups.
  */
 @Composable
 private fun ChannelBrowser(
@@ -319,9 +333,12 @@ private fun ChannelBrowser(
     backTo: Profile? = null,
     /** Live or Replay beside a channel (Sports), keyed "sourceId/streamId". */
     tags: Map<String, AirTag> = emptyMap(),
+    /** The group these channels are, so hold-OK can take one out of it. */
+    inGroup: ChannelGroup? = null,
     onPick: (Int) -> Unit = {},
 ) {
     val ctx = LocalContext.current
+    val menus = LocalItemMenus.current
     var focused by remember { mutableStateOf<ChannelEntity?>(null) }
     val rows = rememberLazyListState()
     // Back from full screen lands here (with [backTo], Live TV): focus moves to the channel last
@@ -355,7 +372,7 @@ private fun ChannelBrowser(
             Box(Modifier.arriveFade(channels)) {
                 when {
                     loading -> Text("Finding the channels…", fontSize = 15.gsp, color = Glass.Dim, modifier = Modifier.padding(12.gx))
-                    channels.isEmpty() -> Text("No channels here.", fontSize = 15.gsp, color = Glass.Dim, modifier = Modifier.padding(12.gx))
+                    channels.isEmpty() -> Text(if (inGroup != null) "Hold OK on a channel to add it." else "No channels here.", fontSize = 15.gsp, color = Glass.Dim, modifier = Modifier.padding(12.gx))
                     else -> LazyColumn(state = rows, verticalArrangement = Arrangement.spacedBy(6.gx), contentPadding = BUBBLE_ROOM) {
                         itemsIndexed(channels, key = { _, ch -> "${ch.sourceId}/${ch.streamId}" }) { i, ch ->
                             ChannelRow(
@@ -366,7 +383,7 @@ private fun ChannelBrowser(
                                     .then(if (arrival != null) landing(arrival, ch == shown) else Modifier)
                                     .then(if (leftTo != null) Modifier.focusProperties { left = leftTo.orNearest } else Modifier),
                                 onFocus = { focused = ch },
-                                onFavourite = { toggleFavourite(ctx, Kind.LIVE, ch.sourceId, ch.streamId, ch.name) },
+                                onMenu = { menus.open = channelMenu(ctx, ch, Favourites.key(Kind.LIVE, ch.sourceId, ch.streamId) in favKeys, inGroup) },
                             ) {
                                 onPick(i)
                                 away = backTo != null
@@ -501,11 +518,11 @@ private fun ChannelRow(
     favourite: Boolean,
     modifier: Modifier,
     onFocus: () -> Unit,
-    onFavourite: () -> Unit,
+    onMenu: () -> Unit,
     tag: AirTag? = null,
     onClick: () -> Unit,
 ) {
-    FocusBox(onClick = onClick, onLongClick = onFavourite, onFocus = onFocus, lift = Lift.Glow, scale = BUBBLE_SCALE, color = Color.Transparent, shape = RoundedCornerShape(14.gx), modifier = modifier.fillMaxWidth()) {
+    FocusBox(onClick = onClick, onLongClick = onMenu, onFocus = onFocus, lift = Lift.Glow, scale = BUBBLE_SCALE, color = Color.Transparent, shape = RoundedCornerShape(14.gx), modifier = modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 12.gx, vertical = 8.gx), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.gx)) {
             if (numbers) Text("${c.num}", fontSize = 15.gsp, color = Glass.Dim, maxLines = 1, softWrap = false, modifier = Modifier.width(54.gx))
             Box(Modifier.size(54.gx, 32.gx).clip(RoundedCornerShape(8.gx)).background(Glass.Raised), contentAlignment = Alignment.Center) {
@@ -536,7 +553,7 @@ private fun AirTagPill(tag: AirTag) {
     )
 }
 
-private val LIVE_RED = Color(0xFFD93025)
+private val LIVE_RED = LiveRed
 
 /**
  * The mini guide timeline (backlog item 19): the next two hours from [minute], one segment per
@@ -568,15 +585,50 @@ private fun ChannelSearch(profile: Profile, q: String, sports: Boolean) {
     val favKeys = rememberFavouriteKeys(rememberFavourites())
     var results by remember { mutableStateOf<List<ChannelEntity>?>(null) }
     val log = rememberSearchLog()
-    LaunchedEffect(q, keys) {
+    val setup = rememberChannelSetup()
+    val onTv by rememberProgrammeHits(q, keys, setup)
+    LaunchedEffect(q, keys, setup) {
         delay(300) // let typing settle
-        val found = dao.searchChannels(q, SEARCH_LIMIT * 3).filter { (it.sourceId to it.categoryId) in keys }.take(SEARCH_LIMIT)
+        val found = dao.searchChannels(q, SEARCH_LIMIT * 3).filter { (it.sourceId to it.categoryId) in keys }.withoutHidden(setup).take(SEARCH_LIMIT)
         results = found
         log.settled(q, found.size)
     }
     val r = results ?: return
-    if (r.isEmpty()) return EmptyState("No matches for \"$q\".")
-    ChannelBrowser(r, favKeys, Modifier.fillMaxSize(), side = true, header = "Results", entry = true) { log.picked(it) }
+    if (r.isEmpty() && onTv.isEmpty()) return EmptyState("No matches for \"$q\".")
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.gx)) {
+        if (r.isNotEmpty()) ChannelBrowser(r, favKeys, Modifier.weight(1f).fillMaxHeight(), side = true, header = "Results", entry = true) { log.picked(it) }
+        if (onTv.isNotEmpty()) ProgrammeResults(onTv, if (r.isEmpty()) Modifier.weight(1f).fillMaxHeight() else Modifier.width(430.gx).fillMaxHeight(), entry = r.isEmpty())
+    }
+}
+
+/** "On TV": the guide's programmes that match the search, each with its channel and when it airs; OK plays a live one or asks about a later one. */
+@Composable
+private fun ProgrammeResults(hits: List<ProgrammeHit>, modifier: Modifier, entry: Boolean) {
+    val ctx = LocalContext.current
+    val menus = LocalItemMenus.current
+    val now = rememberMinute()
+    Column(modifier.glass(RoundedCornerShape(24.gx), Glass.Panel, Glass.PanelLine).padding(10.gx)) {
+        GlassLabel("On TV")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.gx), contentPadding = BUBBLE_ROOM) {
+            itemsIndexed(hits, key = { _, h -> "${h.programme.epgId}/${h.programme.start}" }) { i, h ->
+                FocusBox(
+                    onClick = { openProgramme(ctx, menus, h) }, lift = Lift.Glow, scale = BUBBLE_SCALE, color = Color.Transparent,
+                    shape = RoundedCornerShape(14.gx), modifier = entryPoint(entry && i == 0).fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(horizontal = 12.gx, vertical = 8.gx), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.gx)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(h.programme.title, fontSize = 16.gsp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(hitLine(h, now), fontSize = 14.gsp, color = Glass.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (h.live(now)) Text(
+                            "LIVE", fontSize = 11.gsp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
+                            modifier = Modifier.clip(RoundedCornerShape(6.gx)).background(LIVE_RED).padding(horizontal = 6.gx, vertical = 2.gx),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Sports' tiles, in their order, and the sports each one holds (sports without a tile go under More). */
@@ -635,7 +687,8 @@ internal fun SportsTab(profile: Profile) {
     if (tiles.isEmpty()) return EmptyState("No sports channels on this line.")
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val tile = tiles.firstOrNull { it.name == picked } ?: tiles.first()
-    val channels = remember(g, tile) { tile.sports.flatMap { g[it].orEmpty() }.distinctBy { "${it.sourceId}/${it.streamId}" } }
+    val setup = rememberChannelSetup()
+    val channels = remember(g, tile, setup) { tile.sports.flatMap { g[it].orEmpty() }.distinctBy { "${it.sourceId}/${it.streamId}" }.withoutHidden(setup) }
     val hover = remember { mutableStateOf<SportTile?>(null) }
     FollowFocus(hover) { picked = it.name }
 

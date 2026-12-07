@@ -82,6 +82,7 @@ fun SettingsScreen(vm: MainViewModel, config: DeviceConfig) {
                 Section("Viewing") {
                     StreamQualityPanel()
                     NextEpisodePanel()
+                    UpcomingRemindersPanel()
                     // Only shown when the portal has Trakt set up.
                     if (config.trakt?.clientId != null) TraktPanel()
                 }
@@ -89,6 +90,7 @@ fun SettingsScreen(vm: MainViewModel, config: DeviceConfig) {
                     ChannelListsPanel(vm)
                     PackageSorterPanel(profile)
                     ArrangeCategoriesPanel(profile ?: Profile())
+                    ChannelGroupsPanel()
                 }
             }
             val right: @Composable () -> Unit = {
@@ -361,7 +363,7 @@ private fun ViewersPanel(profile: Profile?) {
 
 /** A viewer's name: OK types with the TV's keyboard; Done, Up or Down moves on, as do Left and Right past either end of the text. */
 @Composable
-private fun NameField(value: String, modifier: Modifier, onValue: (String) -> Unit) {
+internal fun NameField(value: String, modifier: Modifier, onValue: (String) -> Unit) {
     val focusManager = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
     // Kept as a TextFieldValue so the arrows know where the cursor is.

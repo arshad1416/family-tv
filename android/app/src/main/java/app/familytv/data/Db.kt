@@ -64,6 +64,8 @@ data class ChannelEntity(
     val gen: Long,
     /** [SearchText.channelIndex] of [name], what Search matches against ("" on rows from before it existed, until the next reload). */
     @ColumnInfo(defaultValue = "") val searchText: String = SearchText.channelIndex(name),
+    /** An M3U channel's catch-up type and source template ([app.familytv.iptv.CatchUp.pack]); "" for none, and for Xtream. */
+    @ColumnInfo(defaultValue = "") val catchup: String = "",
 )
 
 @Entity(tableName = "movies", primaryKeys = ["sourceId", "streamId"], indices = [Index("categoryId"), Index("tmdb"), Index("titleKey")])
@@ -201,6 +203,10 @@ interface CatalogDao {
     @RawQuery suspend fun rawChannels(q: SupportSQLiteQuery): List<ChannelEntity>
     @RawQuery suspend fun rawMovies(q: SupportSQLiteQuery): List<MovieEntity>
     @RawQuery suspend fun rawSeries(q: SupportSQLiteQuery): List<SeriesEntity>
+    // Built by ProgrammeSearch; call searchProgrammes instead.
+    @RawQuery suspend fun rawProgrammes(q: SupportSQLiteQuery): List<ProgrammeEntity>
+    /** The channels that show these guide ids (an HD and an SD copy share one), in channel order. */
+    @Query("SELECT * FROM channels WHERE epgId IN (:epgIds) ORDER BY num, name") suspend fun channelsByEpg(epgIds: List<String>): List<ChannelEntity>
     @Query("SELECT * FROM movies ORDER BY added DESC LIMIT :limit") suspend fun recentMovies(limit: Int): List<MovieEntity>
     /** Best rated first; providers rate out of 10, so anything above that is junk and left out. */
     @Query("SELECT * FROM movies WHERE CAST(rating AS REAL) BETWEEN :min AND 10 ORDER BY CAST(rating AS REAL) DESC, added DESC LIMIT :limit")
@@ -245,9 +251,9 @@ interface CatalogDao {
 
 @Database(
     entities = [SourceEntity::class, CategoryEntity::class, ChannelEntity::class, MovieEntity::class, SeriesEntity::class, ProgrammeEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
+    autoMigrations = [AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun catalog(): CatalogDao

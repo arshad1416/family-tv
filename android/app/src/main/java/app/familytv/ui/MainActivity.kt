@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import app.familytv.BuildConfig
 import app.familytv.app
 import app.familytv.perf.Perf
+import app.familytv.reminders.ReminderAlarms
 import app.familytv.start.OpenOnStart
 import app.familytv.sync.CommandRunner
 import app.familytv.sync.TvLock
@@ -87,7 +88,7 @@ class MainActivity : ComponentActivity() {
             if (event.action == KeyEvent.ACTION_UP) splashSkipped = true
             return true
         }
-        return dock.onKey(event) || exit.onKey(event) || super.dispatchKeyEvent(event)
+        return onReminderKey(this, event) || dock.onKey(event) || exit.onKey(event) || super.dispatchKeyEvent(event)
     }
 
     override fun onUserInteraction() {
@@ -106,6 +107,7 @@ class MainActivity : ComponentActivity() {
         Perf.watchFrames(this)
         if (savedInstanceState == null) splash = Splash.choice(app.portal.cachedConfig?.profile?.splash, Calendar.getInstance().get(Calendar.MONTH) + 1)
         if (savedInstanceState == null) takeTransfer(intent)
+        if (savedInstanceState == null) takeReminder(intent)
         lifecycleScope.launch {
             app.commands.events.collect { e ->
                 if (e is CommandRunner.UiEvent.Message) message = e.text
@@ -147,6 +149,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     menus.Host()
+                    ReminderBanner()
                     message?.let { text ->
                         Dialog(onDismissRequest = { message = null }) {
                             Column(
@@ -171,6 +174,16 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         takeTransfer(intent)
+        takeReminder(intent)
+    }
+
+    /** A reminder's notification was tapped: play its channel, once. */
+    private fun takeReminder(intent: Intent?) {
+        val stream = intent?.getStringExtra(ReminderAlarms.EXTRA_STREAM) ?: return
+        val source = intent.getStringExtra(ReminderAlarms.EXTRA_SOURCE) ?: return
+        val category = intent.getStringExtra(ReminderAlarms.EXTRA_CATEGORY) ?: return
+        intent.removeExtra(ReminderAlarms.EXTRA_STREAM)
+        playLive(this, source, category, 0, stream)
     }
 
     /** A move code from the Rust app ([Transfer]), read once. */
