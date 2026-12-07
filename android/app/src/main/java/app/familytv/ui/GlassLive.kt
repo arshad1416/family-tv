@@ -132,27 +132,32 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
     var country by rememberSaveable { mutableStateOf<String?>(null) }
     val g = genre?.takeIf { it in genres } ?: genres.first()
     val genreCats = if (g == ALL) allCats else LiveGenre.entries.firstOrNull { it.label == g }?.let { byGenre[it] }.orEmpty()
-    var loaded by remember { mutableStateOf<List<ChannelEntity>?>(null) }
-    LaunchedEffect(genreCats) {
-        loaded = null
-        loaded = withContext(Dispatchers.IO) {
-            val own = channelsOf(dao, genreCats)
-            if (g != LiveGenre.News.label) own else {
-                // News also gathers news channels the provider filed elsewhere (CBC News Network in "CA| GENERAL EN").
-                val seen = own.mapTo(HashSet()) { it.sourceId to it.streamId }
-                own + channelsOf(dao, allCats - genreCats.toSet()).filter { isNewsChannel(it.name) && seen.add(it.sourceId to it.streamId) }
-            }
-        }
+    // Counts come from one COUNT query and only the picked country's channels are read, so the page
+    // opens without reading the whole line (All Countries was every channel the provider has).
+    val perCategory = rememberChannelCounts(dao, cats)
+    val news = g == LiveGenre.News.label
+    // News also gathers news channels the provider filed elsewhere (CBC News Network in "CA| GENERAL EN").
+    val elsewhere = rememberNewsElsewhere(dao, remember(news, allCats, genreCats) { if (news) allCats - genreCats.toSet() else emptyList() })
+    val catsByCountry = remember(genreCats) { genreCats.groupBy(::countryOf) }
+    val newsByCountry = remember(elsewhere, allCats) {
+        val where = allCats.associate { it.listKey to countryOf(it) }
+        elsewhere.groupBy { where[it.sourceId to it.categoryId] ?: OTHER_COUNTRY }
     }
-    val byCountry: Map<String, List<ChannelEntity>> = remember(g, loaded, favChannels, genreCats) {
-        if (g == FAVOURITES) mapOf(ALL to favChannels) else {
-            val where = (if (g == LiveGenre.News.label) allCats else genreCats).associate { (it.sourceId to it.categoryId) to (liveCountry(it.name) ?: OTHER_COUNTRY) }
-            loaded.orEmpty().groupBy { where[it.sourceId to it.categoryId] ?: OTHER_COUNTRY }
-        }
+    val counts: Map<String, Int> = remember(g, perCategory, catsByCountry, newsByCountry, favChannels) {
+        if (g == FAVOURITES) mapOf(ALL to favChannels.size) else countryCounts(catsByCountry, perCategory.orEmpty(), newsByCountry.mapValues { it.value.size })
     }
-    val countries = remember(byCountry) { orderCountries(byCountry.mapValues { it.value.size }) }
+    val countries = remember(counts) { orderCountries(counts) }
     val c = country?.takeIf { it in countries } ?: countries.firstOrNull()
-    val channels = c?.let { byCountry[it] }.orEmpty()
+    val own = rememberChannels(dao, remember(c, catsByCountry) { c?.let { catsByCountry[it] }.orEmpty() })
+    val channels = remember(g, c, own, newsByCountry, favChannels) {
+        when (g) {
+            FAVOURITES -> favChannels
+            // A country's whole list leads with its broadcast networks, each one's channels together.
+            ALL -> networksFirst(c, own.orEmpty())
+            else -> own.orEmpty() + newsByCountry[c].orEmpty()
+        }
+    }
+    val loading = g != FAVOURITES && (perCategory == null || own == null)
 
     val hoverGenre = remember { mutableStateOf<String?>(null) }
     val hoverCountry = remember { mutableStateOf<String?>(null) }
@@ -188,15 +193,15 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
                 LazyColumn(Modifier.weight(1f).onFocusChanged { if (!it.hasFocus) hoverCountry.value = null }, verticalArrangement = Arrangement.spacedBy(6.gx), contentPadding = BUBBLE_ROOM) {
                     items(countries, key = { it }) { x ->
                         GlassRowItem(
-                            x, x == c, { country = x; if (byCountry[x].orEmpty().isNotEmpty()) intoList++ },
+                            x, x == c, { country = x; if ((counts[x] ?: 0) > 0) intoList++ },
                             Modifier.focusProperties { right = if (channels.isEmpty()) FocusRequester.Cancel else toChannels.orNearest }
                                 .then(landing(toCountry, x == c)),
-                            count = byCountry[x]?.size, onFocus = { hoverCountry.value = x },
+                            count = counts[x], onFocus = { hoverCountry.value = x },
                         )
                     }
                 }
             }
-            ChannelBrowser(channels, favKeys, Modifier.weight(1f), side = false, header = null, loading = loaded == null && g != FAVOURITES, arrival = toChannels, leftTo = toCountry, backTo = profile)
+            ChannelBrowser(channels, favKeys, Modifier.weight(1f), side = false, header = null, loading = loading, arrival = toChannels, leftTo = toCountry, backTo = profile)
         }
     }
 }
@@ -240,11 +245,60 @@ private fun RecentStrip(profile: Profile, visible: List<CategoryEntity>) {
 
 /** The live channels of [cats], in the categories' order, then by number. */
 private suspend fun channelsOf(dao: CatalogDao, cats: List<CategoryEntity>): List<ChannelEntity> {
-    val rank = cats.withIndex().associate { (i, c) -> (c.sourceId to c.categoryId) to i }
-    return cats.groupBy { it.sourceId }
+    val rows = cats.groupBy { it.sourceId }
         .flatMap { (src, cs) -> cs.map { it.categoryId }.distinct().chunked(500).flatMap { dao.channelsIn(src, it) } }
-        .sortedWith(compareBy({ rank[it.sourceId to it.categoryId] ?: Int.MAX_VALUE }, { it.num }, { it.name }))
+        .groupBy { it.sourceId to it.categoryId }
+    // Each category's rows sorted on their own: one key per channel, not one per comparison of the whole line.
+    return cats.map { it.listKey }.distinct().flatMap { rows[it].orEmpty().sortedWith(compareBy({ it.num }, { it.name })) }
 }
+
+private fun countryOf(c: CategoryEntity): String = liveCountry(c.name) ?: OTHER_COUNTRY
+
+/**
+ * The country column's counts: the channels in each country's categories ([perCategory], by
+ * [listKey]) plus [more] (News' channels filed elsewhere). A country with no channels is left out.
+ */
+internal fun countryCounts(catsByCountry: Map<String, List<CategoryEntity>>, perCategory: Map<ListKey, Int>, more: Map<String, Int> = emptyMap()): Map<String, Int> =
+    (catsByCountry.keys + more.keys).associateWith { k -> catsByCountry[k].orEmpty().sumOf { perCategory[it.listKey] ?: 0 } + (more[k] ?: 0) }.filterValues { it > 0 }
+
+/** How many channels each live category holds; null until first read, then what was last read while it is read again. */
+@Composable
+private fun rememberChannelCounts(dao: CatalogDao, cats: List<CategoryEntity>): Map<ListKey, Int>? {
+    var counts by remember { mutableStateOf(Kept.get<Map<ListKey, Int>>(KEPT_COUNTS)) }
+    LaunchedEffect(cats) {
+        counts = dao.channelCounts().associate { (it.sourceId to it.categoryId) to it.n }.also { Kept.put(KEPT_COUNTS, value = it) }
+    }
+    return counts
+}
+
+/**
+ * The channels of [cats] (one country's categories); null while they are read. The last list read
+ * is kept, so coming back to Live TV from another tab draws it at once.
+ */
+@Composable
+private fun rememberChannels(dao: CatalogDao, cats: List<CategoryEntity>): List<ChannelEntity>? {
+    var rows by remember(cats) { mutableStateOf(if (cats.isEmpty()) emptyList() else Kept.get<List<ChannelEntity>>(KEPT_CHANNELS, cats)) }
+    LaunchedEffect(cats) {
+        if (cats.isEmpty()) return@LaunchedEffect
+        rows = withContext(Dispatchers.IO) { channelsOf(dao, cats) }.also { Kept.put(KEPT_CHANNELS, cats, it) }
+    }
+    return rows
+}
+
+/** The channels of [cats] whose own name says news ([isNewsChannel]); [cats] is empty off the News genre. */
+@Composable
+private fun rememberNewsElsewhere(dao: CatalogDao, cats: List<CategoryEntity>): List<ChannelEntity> {
+    var rows by remember(cats) { mutableStateOf(Kept.get<List<ChannelEntity>>(KEPT_NEWS, cats).orEmpty()) }
+    LaunchedEffect(cats) {
+        if (cats.isEmpty()) return@LaunchedEffect
+        rows = withContext(Dispatchers.IO) { channelsOf(dao, cats).filter { isNewsChannel(it.name) } }.also { Kept.put(KEPT_NEWS, cats, it) }
+    }
+    return rows
+}
+
+private const val KEPT_COUNTS = "live/counts"
+private const val KEPT_CHANNELS = "live/channels"
+private const val KEPT_NEWS = "live/news"
 
 /**
  * The channel list and the focused channel: on Live TV its preview over its guide, right of the
@@ -292,7 +346,7 @@ private fun ChannelBrowser(
     val minute = rememberMinute()
     val from = remember(channels, minute / HALF_HOUR) { System.currentTimeMillis() }
     // Six hours, so the guide box has the next few programmes.
-    val progs = rememberProgrammes(channels, from = from, hours = if (side) 3 else 6)
+    val progs = rememberProgrammesNear(channels, rows, from = from, hours = if (side) 3 else 6)
     val preview: @Composable (Modifier) -> Unit = { m -> ChannelPreview(shown, shown?.epgId?.let { progs[it] }.orEmpty(), live = side, video, modifier = m) }
     val list: @Composable (Modifier) -> Unit = { m ->
         Column(m.glass(RoundedCornerShape(24.gx), Glass.Panel, Glass.PanelLine).onFocusChanged { inList = it.hasFocus }.padding(10.gx)) {

@@ -114,6 +114,12 @@ passwords on a remote, and when a TV goes black the portal tells you why.
   in that window, OK again goes full screen. A third Back opens the categories beside the guide
   (OK shows that category's channels; a channel picked there becomes the list Up/Down zaps through),
   and Back once more leaves live TV.
+- **Live TV order:** under All Countries, Canada and USA lead with their broadcast networks, each
+  network's channels together (every CBC, then CTV, Global, Citytv…; ABC, CBS, NBC, FOX, PBS, The CW),
+  before the provider's Prime and cable lists. The page reads only the picked country's channels and
+  the guide for the rows on screen, so it opens at once on a line with tens of thousands of channels.
+- **Guide order:** the TV guide's Sort button steps through Channel number, A to Z, Favourites first
+  and With guide first (rows with no guide information sink); the choice stays on that TV.
 - Holding Back for about a second on any screen asks whether to exit Family TV (Cancel is selected).
 - Captions, picture format, audio/video tracks and stream info in the player. Live TV: D-pad right opens Options;
   movies and episodes: press up from the player controls for the CC, picture & sound and info buttons;

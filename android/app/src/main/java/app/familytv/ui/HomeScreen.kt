@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
@@ -41,6 +42,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -653,6 +655,43 @@ fun rememberProgrammes(channels: List<ChannelEntity>, from: Long = System.curren
         state = ids.chunked(500).flatMap { ctx.app.db.catalog().programmes(it, from, from + hours * 3_600_000L) }.groupBy { it.epgId }
     }
     return state
+}
+
+/**
+ * [rememberProgrammes] for a long list: reads the guide for the rows on screen and a few screens
+ * around them, and adds to it as [rows] scrolls. A country with thousands of channels then shows
+ * what's on at once, not after the whole country's guide is read.
+ */
+@Composable
+fun rememberProgrammesNear(channels: List<ChannelEntity>, rows: LazyListState, from: Long, hours: Int): Map<String, List<NowNext>> {
+    val ctx = LocalContext.current
+    var state by remember { mutableStateOf(emptyMap<String, List<NowNext>>()) }
+    // The guide ids already read for these channels from this time; a new list or half hour starts over.
+    val read = remember(channels, from) { GuideRead() }
+    val block by remember(rows) { derivedStateOf { rows.firstVisibleItemIndex / GUIDE_BLOCK } }
+    LaunchedEffect(read, block) {
+        val want = guideIdsNear(channels, block).filter { it !in read.ids }
+        if (want.isEmpty()) return@LaunchedEffect
+        val found = ctx.app.db.catalog().programmes(want, from, from + hours * 3_600_000L).groupBy { it.epgId }
+        val fresh = want.associateWith { found[it].orEmpty() }
+        // What the last list showed stays until this one's first rows are read, so the page never blanks.
+        state = if (read.ids.isEmpty()) fresh else state + fresh
+        read.ids += want
+    }
+    return state
+}
+
+/** One list's guide ids read so far. A class of its own, so two empty ones aren't equal as effect keys. */
+private class GuideRead { val ids = HashSet<String>() }
+
+/** Rows per step of [rememberProgrammesNear]; a TV shows about a dozen channels at a time. */
+internal const val GUIDE_BLOCK = 30
+
+/** The guide ids of the block of rows before [block] and the three from it: under SQLite's 500 bound parameters. */
+internal fun guideIdsNear(channels: List<ChannelEntity>, block: Int): List<String> {
+    val first = ((block - 1) * GUIDE_BLOCK).coerceIn(0, channels.size)
+    val last = ((block + 3) * GUIDE_BLOCK).coerceIn(first, channels.size)
+    return channels.subList(first, last).mapNotNull { it.epgId }.distinct()
 }
 
 @Composable

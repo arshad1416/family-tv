@@ -60,6 +60,7 @@ import app.familytv.data.displayName
 import app.familytv.portal.Profile
 import app.familytv.trailer.ShowExtras
 import app.familytv.user.Favourites
+import app.familytv.user.GuideSort
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
@@ -108,10 +109,12 @@ fun GuideScreen(vm: MainViewModel, profile: Profile) {
         cat?.takeUnless { it.isFavourites }?.let { ctx.app.db.catalog().channels(it.sourceId, it.categoryId) } ?: flowOf(emptyList())
     }.collectAsState(initial = emptyList())
     val showingFavourites = cat?.isFavourites == true
-    val channels = if (showingFavourites) favChannels else inCategory
+    val listed = if (showingFavourites) favChannels else inCategory
     val now = produceState(System.currentTimeMillis()) { while (true) { delay(30_000); value = System.currentTimeMillis() } }
     val start by remember { derivedStateOf { now.value / SLOT * SLOT } }
-    val progs = rememberProgrammes(channels, from = start, hours = HOURS)
+    val progs = rememberProgrammes(listed, from = start, hours = HOURS)
+    val sort by ctx.app.glassPrefs.guideSort.collectAsState()
+    val channels = remember(listed, sort, favKeys, progs) { sortGuide(listed, sort, favKeys, withGuide = progs.filterValues { it.isNotEmpty() }.keys) }
     val focus = remember { mutableStateOf<GuideFocus?>(null) }
     val scroll = rememberScrollState()
     val form = LocalFormFactor.current
@@ -120,13 +123,20 @@ fun GuideScreen(vm: MainViewModel, profile: Profile) {
     if (cats.isEmpty()) return EmptyState("No guide yet.")
     Column {
         // The TV header follows D-pad focus; touch has no focus to follow, so it gets a jump-to-now bar instead.
+        val chips: @Composable () -> Unit = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // OK steps to the next order; the choice stays on this TV.
+                TvButton("Sort: ${sort.label}", { ctx.app.glassPrefs.setGuideSort(GuideSort.entries[(sort.ordinal + 1) % GuideSort.entries.size]) })
+                Box(Modifier.weight(1f)) { CategoryChips(cats, cat) { cat = it } }
+            }
+        }
         if (form.touch) {
-            CategoryChips(cats, cat) { cat = it }
+            chips()
             Spacer(Modifier.height(8.dp))
             NowBar(now) { scope.launch { scroll.animateScrollTo(0) } }
         } else {
             GuideHeader(focus, now)
-            CategoryChips(cats, cat) { cat = it }
+            chips()
         }
         Spacer(Modifier.height(if (form.touch) 4.dp else 12.dp))
         TimeBar(d, start, scroll, now)
@@ -143,12 +153,25 @@ fun GuideScreen(vm: MainViewModel, profile: Profile) {
                     d, c, c.epgId?.let { progs[it] }.orEmpty(), start, scroll, now, entry = i == 0, compact = form == FormFactor.Phone,
                     favourite = Favourites.key(Kind.LIVE, c.sourceId, c.streamId) in favKeys,
                     onFocus = { focus.value = GuideFocus(c, it) },
-                    onPlay = { if (showingFavourites) playLive(ctx, c.sourceId, c.categoryId, 0, c.streamId) else playLive(ctx, c.sourceId, c.categoryId, i) },
+                    // By stream, not row: a sorted guide's rows aren't in the order the player lists the category.
+                    onPlay = { playLive(ctx, c.sourceId, c.categoryId, 0, c.streamId) },
                     onFavourite = { toggleFavourite(ctx, Kind.LIVE, c.sourceId, c.streamId, c.name) },
                 )
             }
         }
     }
+}
+
+/**
+ * [channels] (in number order) in the guide's [sort] order. Favourites first and With guide first
+ * only move those channels up: each group keeps its number order. [withGuide] holds the guide ids
+ * that have a programme in the hours shown, so rows that would say "No guide information" sink.
+ */
+internal fun sortGuide(channels: List<ChannelEntity>, sort: GuideSort, favKeys: Set<String>, withGuide: Set<String>): List<ChannelEntity> = when (sort) {
+    GuideSort.NUMBER -> channels
+    GuideSort.NAME -> channels.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayName })
+    GuideSort.FAVOURITES -> channels.sortedByDescending { Favourites.key(Kind.LIVE, it.sourceId, it.streamId) in favKeys }
+    GuideSort.WITH_GUIDE -> channels.sortedByDescending { c -> c.epgId?.let { it in withGuide } == true }
 }
 
 /**

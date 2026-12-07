@@ -24,6 +24,14 @@ enum class SaverSource(val label: String) {
     CLOCK("Clock only"),
 }
 
+/** How the TV guide orders a category's channels, in the order its Sort button steps through. */
+enum class GuideSort(val label: String) {
+    NUMBER("Channel number"),
+    NAME("A to Z"),
+    FAVOURITES("Favourites first"),
+    WITH_GUIDE("With guide first"),
+}
+
 /**
  * The TV home's own choices: Appearance, the weather's city, the world clocks (off until
  * chosen, at most [MAX_CLOCKS]) and the screensaver's start and pictures. Kept on this TV, through sign-outs, like Stream quality.
@@ -101,6 +109,15 @@ class GlassPrefs(app: FamilyTvApp) {
         _saverSource.value = s
     }
 
+    private val _guideSort = MutableStateFlow(prefs.getString(GUIDE_SORT, null)?.let { n -> GuideSort.entries.firstOrNull { it.name == n } } ?: GuideSort.NUMBER)
+    /** The TV guide's channel order, as last picked on this TV. */
+    val guideSort: StateFlow<GuideSort> = _guideSort
+
+    fun setGuideSort(s: GuideSort) {
+        prefs.edit().putString(GUIDE_SORT, s.name).apply()
+        _guideSort.value = s
+    }
+
     /** The last Open-Meteo answer for [place] and when it came, so the panel opens at once and asks at most every 30 minutes. */
     fun cachedWeather(): Pair<Long, String>? {
         val body = prefs.getString(WEATHER, null) ?: return null
@@ -132,6 +149,7 @@ class GlassPrefs(app: FamilyTvApp) {
         private const val WEATHER_AT = "weather_at"
         private const val SAVER_MINUTES = "saver_minutes"
         private const val SAVER_SOURCE = "saver_source"
+        private const val GUIDE_SORT = "guide_sort"
         private const val SEP = "\u001f"
         private const val ROW = "\u001e"
     }
