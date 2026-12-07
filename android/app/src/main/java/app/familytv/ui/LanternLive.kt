@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +30,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.tv.material3.Text
 import app.familytv.portal.Profile
-import kotlinx.coroutines.delay
 
 /** A category chip's text: "All countries" for the whole line, a group by its name, the rest as they are. */
 internal fun genreLabel(entry: String, groupName: String?): String = when {
@@ -61,11 +59,7 @@ internal fun LanternLiveBrowser(profile: Profile) {
     val toChannels = remember { PageEntry() }
     // Down from a category goes to the chosen country: by position it skipped the country row for the channel list.
     val toCountry = remember { PageEntry() }
-    var intoList by remember { mutableIntStateOf(0) }
-    LaunchedEffect(intoList) {
-        if (intoList == 0) return@LaunchedEffect
-        repeat(40) { delay(50); if (toChannels.attached > 0) return@LaunchedEffect toChannels.focus() }
-    }
+    val intoList = rememberGoToChannels(toChannels, b.c, b.channels, b.loading)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.gx)) {
             LazyRow(
@@ -87,7 +81,7 @@ internal fun LanternLiveBrowser(profile: Profile) {
             ) {
                 items(b.countries, key = { it }) { x ->
                     LanternChip(
-                        countryLabel(x), x == b.c, { b.pickCountry(x); if ((b.counts[x] ?: 0) > 0) intoList++ },
+                        countryLabel(x), x == b.c, { b.pickCountry(x); if ((b.counts[x] ?: 0) > 0) intoList(x) },
                         Modifier.focusProperties { down = toChannels.orNearest }.then(landing(toCountry, x == b.c)), small = true, onFocus = { hoverCountry.value = x },
                     )
                 }

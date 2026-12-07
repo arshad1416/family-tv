@@ -29,9 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -137,6 +137,29 @@ internal class LiveBrowse(
     fun pickCountry(x: String) = onCountry(x)
 }
 
+/**
+ * OK on a country moves focus into its channel list, but only once that country's channels have replaced the old
+ * ones: focus put on a row of the old list is lost when the list changes, and the next Down then starts again at
+ * the top of the page (the categories). Call the result with the country just picked.
+ */
+@Composable
+internal fun rememberGoToChannels(entry: PageEntry, country: String?, channels: List<ChannelEntity>, loading: Boolean): (String) -> Unit {
+    val now by rememberUpdatedState(Triple(country, channels, loading))
+    var asked by remember { mutableStateOf<Triple<Int, String, List<ChannelEntity>?>?>(null) }
+    LaunchedEffect(asked) {
+        val (_, picked, before) = asked ?: return@LaunchedEffect
+        repeat(80) {
+            delay(50)
+            val (c, list, busy) = now
+            if (!busy && entry.attached > 0 && c == picked && (before == null || list !== before)) {
+                delay(100)
+                return@LaunchedEffect entry.focus()
+            }
+        }
+    }
+    return { picked -> asked = Triple((asked?.first ?: 0) + 1, picked, channels.takeIf { country != picked }) }
+}
+
 /** The genre and country picked on Live TV (kept while another tab is open), or null when the line has no channels. */
 @Composable
 internal fun rememberLiveBrowse(profile: Profile): LiveBrowse? {
@@ -219,11 +242,7 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
     val toChannels = remember { PageEntry() }
     val toCountry = remember { PageEntry() }
     // OK on a country moves focus into its channel list (backlog item 1), once the list has its rows.
-    var intoList by remember { mutableIntStateOf(0) }
-    LaunchedEffect(intoList) {
-        if (intoList == 0) return@LaunchedEffect
-        repeat(40) { delay(50); if (toChannels.attached > 0) return@LaunchedEffect toChannels.focus() }
-    }
+    val intoList = rememberGoToChannels(toChannels, c, channels, loading)
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
         RecentStrip(profile, cats)
@@ -245,7 +264,7 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
                 LazyColumn(Modifier.weight(1f).onFocusChanged { if (!it.hasFocus) hoverCountry.value = null }, verticalArrangement = Arrangement.spacedBy(6.gx), contentPadding = BUBBLE_ROOM) {
                     items(countries, key = { it }) { x ->
                         GlassRowItem(
-                            x, x == c, { b.pickCountry(x); if ((counts[x] ?: 0) > 0) intoList++ },
+                            x, x == c, { b.pickCountry(x); if ((counts[x] ?: 0) > 0) intoList(x) },
                             Modifier.focusProperties { right = if (channels.isEmpty()) FocusRequester.Cancel else toChannels.orNearest }
                                 .then(landing(toCountry, x == c)),
                             count = counts[x], onFocus = { hoverCountry.value = x },
