@@ -106,6 +106,16 @@ class ChannelLists(
     fun <T> visible(channels: List<T>, source: (T) -> String, stream: (T) -> String, keep: String? = null): List<T> =
         ChannelSetupRules.visible(setup(), channels, source, stream, keep)
 
+    /** A viewer's setup, for sharing it with the profile's other TVs. */
+    fun setupOf(viewerId: String): ChannelSetup = read(SETUP + viewerId)
+
+    /** Sets a viewer's setup to what another TV has, or to none for a viewer who was removed there. Not subject to [canEdit]. */
+    fun put(viewerId: String, setup: ChannelSetup?) {
+        val k = SETUP + viewerId
+        if (setup == null) prefs.edit().remove(k).apply() else prefs.edit().putString(k, gson.toJson(setup)).apply()
+        _changes.value++
+    }
+
     private fun edit(change: (ChannelSetup) -> ChannelSetup) {
         if (!canEdit()) return
         val k = key()
@@ -119,5 +129,7 @@ class ChannelLists(
     private fun read(key: String): ChannelSetup =
         prefs.getString(key, null)?.let { runCatching { gson.fromJson(it, ChannelSetup::class.java) }.getOrNull() } ?: ChannelSetup()
 
-    private fun key() = "setup/" + (viewers.current()?.id ?: "tv")
+    private fun key() = SETUP + (viewers.current()?.id ?: "tv")
+
+    private companion object { const val SETUP = "setup/" }
 }

@@ -82,6 +82,7 @@ import app.familytv.data.displayName
 import app.familytv.iptv.Streams
 import app.familytv.perf.Perf
 import app.familytv.portal.DeviceConfig
+import app.familytv.recording.RecordingRules
 import app.familytv.portal.Profile
 import app.familytv.sync.NewEpisodes
 import app.familytv.sync.PlaybackStatus
@@ -389,6 +390,9 @@ private fun HomePage(vm: MainViewModel, profile: Profile, onNavigate: (Page) -> 
             }
         }
     }
+    // Running and coming recordings first, then finished ones, newest first.
+    val shelfRecordings = rememberRecordings().filter { it.state != RecordingRules.FAILED }
+        .sortedWith(compareBy({ it.state == RecordingRules.DONE }, { if (it.state == RecordingRules.DONE) -it.start else it.start }))
     fun viewAll(p: Page): (() -> Unit)? = if (touch) ({ onNavigate(p) }) else null
     nav.Host(vm, profile) {
         Column {
@@ -429,6 +433,7 @@ private fun HomePage(vm: MainViewModel, profile: Profile, onNavigate: (Page) -> 
                         }
                     }
                 }
+                if (shelfRecordings.isNotEmpty()) item("recordings") { RecordingsShelf(shelfRecordings) }
                 if (onNow.isNotEmpty()) item("now") {
                     Shelf("On now", viewAll(Page.Live)) {
                         itemsIndexed(onNow, key = { _, c -> c.streamId }) { i, c ->
@@ -727,14 +732,28 @@ private fun liveIntent(ctx: Context, sourceId: String, categoryId: String, index
         .putExtra(PlayerController.EXTRA_INDEX, index)
         .putExtra(PlayerController.EXTRA_STREAM, streamId)
 
-/** [item] names the catalog movie or episode, so the player can resume it and tell Trakt. */
-fun play(ctx: Context, url: String, title: String, item: PlayItem? = null) {
+/** Plays a recording's file; [recordingId] lets the player resume it and remember where the viewer stopped. */
+fun playFile(ctx: Context, url: String, title: String, recordingId: String) {
+    ctx.startPlayer(
+        Intent(ctx, PlayerActivity::class.java).putExtra(PlayerController.EXTRA_URL, url).putExtra(PlayerController.EXTRA_TITLE, title)
+            .putExtra(PlayerController.EXTRA_RECORDING, recordingId),
+    )
+}
+
+/**
+ * [item] names the catalog movie or episode, so the player can resume it and tell Trakt.
+ * [autoPlayed] counts the episodes that led into this one by themselves ([AutoNext]).
+ */
+fun play(ctx: Context, url: String, title: String, item: PlayItem? = null, autoPlayed: Int = 0) {
     val i = Intent(ctx, PlayerActivity::class.java).putExtra(PlayerController.EXTRA_URL, url).putExtra(PlayerController.EXTRA_TITLE, title)
+        .putExtra(PlayerController.EXTRA_AUTO_PLAYED, autoPlayed)
     ctx.startPlayer(item?.putInto(i) ?: i)
 }
 
 /** Phones and tablets play at the top of the home screen ([DockedPlayer]); TV opens [PlayerActivity]. */
-private fun Context.startPlayer(intent: Intent) {
+private fun Context.startPlayer(intent: Intent) = whenLineFree(this) { openPlayer(intent) }
+
+private fun Context.openPlayer(intent: Intent) {
     val main = generateSequence(this) { (it as? ContextWrapper)?.baseContext }.firstOrNull { it is MainActivity } as MainActivity?
     if (main != null && main.formFactor().touch) main.dock.play(intent) else startActivity(intent)
 }
