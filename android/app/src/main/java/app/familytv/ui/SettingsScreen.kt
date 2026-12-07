@@ -75,39 +75,48 @@ fun SettingsScreen(vm: MainViewModel, config: DeviceConfig) {
     // it was opened from rather than letting the next press start again at the top of Settings.
     val menuOpen = LocalItemMenus.current.open != null
     LaunchedEffect(menuOpen) { if (!menuOpen) { delay(50); memory.restore() } }
+    // The four sections, each a few related panels: Classic lays them out in two columns, Lantern lists them at the left with the open one at the right.
+    val viewing: @Composable () -> Unit = {
+        DesignPanel()
+        StreamQualityPanel()
+        NextEpisodePanel()
+        UpcomingRemindersPanel()
+        RecordingsPanel()
+        // Only shown when the portal has Trakt set up.
+        if (config.trakt?.clientId != null) TraktPanel()
+    }
+    val channels: @Composable () -> Unit = {
+        ChannelListsPanel(vm)
+        PackageSorterPanel(profile)
+        ArrangeCategoriesPanel(profile ?: Profile())
+        ChannelGroupsPanel()
+    }
+    val viewers: @Composable () -> Unit = {
+        ViewersPanel(profile)
+        ParentalPinPanel(profile)
+    }
+    val thisTv: @Composable () -> Unit = {
+        CheckPanel(vm)
+        AboutPanel(config)
+        OpenOnStartPanel(profile)
+        ScreensaverPanel()
+        AddonsPanel(config)
+    }
     CompositionLocalProvider(LocalFocusMemory provides memory) {
+        if (Tv.lantern && !LocalFormFactor.current.touch) {
+            LanternSettings(listOf("Viewing" to viewing, "Channels and categories" to channels, "Viewers and PIN" to viewers, "This TV" to thisTv))
+            return@CompositionLocalProvider
+        }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             PageTitle("Settings", bottom = 18.dp)
             // Short sections; on a TV in two columns of about the same length, on phones and tablets in one.
             val left: @Composable () -> Unit = {
-                Section("Viewing") {
-                    DesignPanel()
-                    StreamQualityPanel()
-                    NextEpisodePanel()
-                    UpcomingRemindersPanel()
-                    RecordingsPanel()
-                    // Only shown when the portal has Trakt set up.
-                    if (config.trakt?.clientId != null) TraktPanel()
-                }
-                Section("Channels and categories") {
-                    ChannelListsPanel(vm)
-                    PackageSorterPanel(profile)
-                    ArrangeCategoriesPanel(profile ?: Profile())
-                    ChannelGroupsPanel()
-                }
+                Section("Viewing", viewing)
+                Section("Channels and categories", channels)
             }
             val right: @Composable () -> Unit = {
-                Section("Viewers and PIN") {
-                    ViewersPanel(profile)
-                    ParentalPinPanel(profile)
-                }
-                Section("This TV") {
-                    CheckPanel(vm)
-                    AboutPanel(config)
-                    OpenOnStartPanel(profile)
-                    ScreensaverPanel()
-                    AddonsPanel(config)
-                }
+                Section("Viewers and PIN", viewers)
+                Section("This TV", thisTv)
             }
             if (LocalFormFactor.current.touch) {
                 Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) { left(); right() }

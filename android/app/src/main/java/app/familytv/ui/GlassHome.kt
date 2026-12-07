@@ -420,7 +420,7 @@ internal class IdleCount {
 internal const val IDLE_STEP_MS = 15_000L
 
 /** How long our screensaver keeps the screen on before the TV may sleep. */
-private const val SAVER_HOLD_MS = 2 * 3_600_000L
+internal const val SAVER_HOLD_MS = 2 * 3_600_000L
 
 /**
  * The title with the clock, YouTube and JustWatch (Movies and TV Shows), the Appearance switch and
@@ -452,7 +452,7 @@ private fun GlassTopBar(
         verticalArrangement = Arrangement.spacedBy(12.gx),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (settings) "Settings" else tab.label, fontSize = 40.gsp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(if (settings) "Settings" else tab.label, fontSize = 40.gsp, fontWeight = FontWeight.Bold, fontFamily = HeadingFont, maxLines = 1)
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.gx), verticalAlignment = Alignment.CenterVertically) {
                 if (apps) AppButtons()
@@ -512,7 +512,7 @@ private fun GlassTopBar(
 
 /** "Exit Family TV?" over the dimmed home: Stay (focused) or Exit. Back again stays; focus can't wander off it. */
 @Composable
-private fun ExitPrompt(onStay: () -> Unit, onLeave: () -> Unit) {
+internal fun ExitPrompt(onStay: () -> Unit, onLeave: () -> Unit) {
     val stay = remember { FocusRequester() }
     BackHandler(onBack = onStay)
     LaunchedEffect(Unit) { delay(50); runCatching { stay.requestFocus() } }
@@ -539,7 +539,7 @@ private fun ExitPrompt(onStay: () -> Unit, onLeave: () -> Unit) {
  * for the parental PIN first (backlog item 18); the PIN shows as dots and is never logged.
  */
 @Composable
-private fun ViewerPicker(profile: Profile, current: Viewer?, onDone: () -> Unit) {
+internal fun ViewerPicker(profile: Profile, current: Viewer?, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val first = remember { FocusRequester() }
     var asking by remember { mutableStateOf<Viewer?>(null) }

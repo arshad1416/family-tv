@@ -220,6 +220,26 @@ passwords on a remote, and when a TV goes black the portal tells you why.
 - The portal's reachability check only probes hosts that are in that TV's own profile, and only the
   server root without credentials, so it can't be used as an open proxy.
 
+### Design: Classic and Lantern
+
+The TV app has two looks, chosen in Settings under Viewing ("Design") and offered once on first open; the choice is kept on the TV
+and applies at once. **Classic** is the glass home with a top bar of tabs. **Lantern** is a warm, dark look (amber focus ring,
+Bricolage Grotesque headings, Inter body, a coral LIVE) with its own layouts, used only when it is on:
+
+- A **left rail** (Home, Live TV, Sports, Movies, TV Shows, Guide, Settings; who is watching at its foot). Right goes into the page,
+  Back goes to the rail, Back on another item goes to Home, Back on Home asks before leaving.
+- **Home**: a greeting with the date and weather, an ON NOW row of still channel tiles (your recent channels and favourites; the
+  focused tile previews, and only that one, since the line allows a single stream), then Continue watching, Movies, TV Shows and
+  Sports (live now).
+- **Live TV**: category chips (All, Favourites, your groups, News, Sports, Movies, Kids), a Country row, then the channel list with
+  the focused channel's picture and guide; Networks first for Canada and the USA stays.
+- **Movies and TV Shows**: highlights, Continue watching, For you, Providers as logo tiles (the art fitted to its button),
+  Languages, Favourites, All categories. **Sports**: a sport picker first, then that sport's channels, live now first.
+- **Guide and the player** keep their behaviour with Lantern's colours; **Settings** lists its four sections at the left and
+  opens the chosen one at the right.
+
+Phones and tablets are unchanged. Updates are unaffected by either look.
+
 ## Set up
 
 ### 1. Portal (once)

@@ -68,7 +68,7 @@ import java.util.Locale
 /** The player's side panels. Menu is the TV entry point (D-pad right / Menu key) to the other three. */
 enum class PlayerPanel { Menu, Captions, Tracks, Info, Sleep }
 
-private val PanelBg = Color(0xF2060A14)
+private val PanelBg: Color get() = Tv.Scrim.copy(alpha = 242 / 255f)
 
 /**
  * Draws the open panel on the right. On TV the list panels take D-pad focus (PlayerController hands

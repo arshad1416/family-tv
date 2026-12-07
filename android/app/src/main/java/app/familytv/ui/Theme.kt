@@ -71,6 +71,8 @@ object Tv {
     val lantern: Boolean get() = design == Design.LANTERN
 
     val Bg: Color get() = if (lantern) Color(0xFF12100E) else Color(0xFF060A14)
+    /** The dark the player's overlays and panels are shaded with, at their own opacity. */
+    val Scrim: Color get() = if (lantern) Color(0xFF12100E) else Color(0xFF060A14)
     val Panel: Color get() = if (lantern) Color(0xFF1C1916) else Color(0xFF0D1626)
     val Raised: Color get() = if (lantern) Color(0xFF27221C) else Color(0xFF16223A)
     val Line: Color get() = if (lantern) Color(0xFF3A342C) else Color(0xFF233250)

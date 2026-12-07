@@ -149,7 +149,7 @@ private fun InfoBanner(ch: ChannelEntity, progs: List<NowNext>?, modifier: Modif
     var detail by remember { mutableStateOf<ProgrammeEntity?>(null) }
     LaunchedEffect(cur) { detail = cur?.let { db.catalog().programme(it.epgId, it.start) } }
     Box(
-        modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6060A14), Color(0xF2060A14)))),
+        modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Tv.Scrim.copy(alpha = 230 / 255f), Tv.Scrim.copy(alpha = 242 / 255f)))),
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 48.dp, bottom = 32.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${ch.num}", fontSize = 40.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 20.dp))
@@ -187,7 +187,7 @@ private fun MiniGuide(channels: List<ChannelEntity>, playing: Int, programmes: M
         repeat(5) { withFrameNanos { }; if (runCatching { current.requestFocus() }.isSuccess) return@LaunchedEffect }
     }
     val now = System.currentTimeMillis()
-    Column(Modifier.width(GUIDE_W).fillMaxHeight().background(Color(0xF2060A14)).padding(top = 32.dp, start = 20.dp, end = 16.dp)) {
+    Column(Modifier.width(GUIDE_W).fillMaxHeight().background(Tv.Scrim.copy(alpha = 242 / 255f)).padding(top = 32.dp, start = 20.dp, end = 16.dp)) {
         Text("Channels", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
         Text(if (focusPlaying) "OK to watch · Back to close" else "Tap to watch · Back to close", fontSize = 13.sp, color = Tv.Muted, modifier = Modifier.padding(start = 8.dp, bottom = 14.dp))
         LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 32.dp)) {

@@ -159,7 +159,7 @@ internal fun HomeCarousel(slides: List<Slide>, marks: VodMarks, modifier: Modifi
                 )
             }
             if (slide.logo == null || !darkLook || !logoIn) {
-                Text(slide.title, fontSize = (if (compact) 30 else 40).gsp, fontWeight = FontWeight.Bold, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 620.gx))
+                Text(slide.title, fontSize = (if (compact) 30 else 40).gsp, fontWeight = FontWeight.Bold, fontFamily = HeadingFont, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 620.gx))
             }
         }
         val event = slide.target as? Slide.Target.Event

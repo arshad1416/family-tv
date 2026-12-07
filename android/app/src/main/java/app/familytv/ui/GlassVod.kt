@@ -86,6 +86,7 @@ import app.familytv.portal.Profile
 import app.familytv.sync.PlaybackStatus
 import app.familytv.trakt.ProgressRules
 import app.familytv.usage.rememberSearchLog
+import app.familytv.user.FavouriteEntity
 import app.familytv.user.ProgressEntity
 import app.familytv.user.ProgressKey
 import coil.compose.AsyncImage
@@ -208,6 +209,35 @@ internal suspend fun forYou(dao: CatalogDao, kind: String, visible: Set<Pair<Str
     return groupSeries(picks).filter { g -> g.copies.none { (it.sourceId to it.seriesId) in played } }.take(FOR_YOU_SIZE).map { VodItem.Show(it) }
 }
 
+/** The shelves of a Movies or TV Shows home by title, with the bar and the "S2 E5 · 12 min left" line of each show in Continue watching. */
+internal class VodShelves(
+    val shelves: Map<String, List<VodItem>>,
+    private val bars: Map<Pair<String, String>, Float> = emptyMap(),
+    private val lefts: Map<Pair<String, String>, String> = emptyMap(),
+) {
+    fun barOf(item: VodItem, shelf: String) =
+        if (shelf == CONTINUE_WATCHING && item is VodItem.Show) item.g.copies.firstNotNullOfOrNull { bars[it.sourceId to it.seriesId] } ?: 0f else 0f
+
+    fun leftOf(item: VodItem, shelf: String) =
+        if (shelf == CONTINUE_WATCHING && item is VodItem.Show) item.g.copies.firstNotNullOfOrNull { lefts[it.sourceId to it.seriesId] }?.ifEmpty { null } else null
+}
+
+/** Movies' or TV Shows' ([kind]) shelves for [cats]: Continue watching, Favourites, new, top rated and the rest, as the glass homes show them. */
+@Composable
+internal fun rememberVodShelves(kind: String, cats: List<CategoryEntity>, marks: VodMarks, favs: List<FavouriteEntity>, seen: List<String>?): VodShelves {
+    if (kind == Kind.MOVIE) {
+        return VodShelves(rememberMovieShelves(cats, rememberFavouriteMovies(favs, cats), marks.progress).associate { (t, l) -> t to l.map { VodItem.Movie(it) } })
+    }
+    val newShows = rememberNewEpisodeShows(marks.newKeys, cats)
+    val watching = remember(marks.progress, seen) { ProgressRules.continueWatching(marks.progress.values.playedBy(seen), ProgressKey.EPISODE) }
+    val bars = remember(watching) { watching.associate { (it.sourceId to it.itemId) to ProgressRules.bar(it) } }
+    // "S2 E5 · 12 min left": the episode it picks up on, and how much of it is left.
+    val lefts = remember(watching) {
+        watching.associate { p -> (p.sourceId to p.itemId) to listOfNotNull("S${p.season} E${p.episode}".takeIf { p.season > 0 }, ProgressRules.timeLeft(p)).joinToString("  ·  ") }
+    }
+    return VodShelves(rememberSeriesShelves(cats, newShows, rememberFavouriteSeries(favs, cats), watching).associate { (t, l) -> t to l.map { VodItem.Show(it) } }, bars, lefts)
+}
+
 private const val FOR_YOU = "For you"
 private const val FOR_YOU_SIZE = 20
 private const val FOR_YOU_CATEGORIES = 3
@@ -282,25 +312,10 @@ private fun VodHome(
     val favs = rememberFavourites()
     val seen = rememberSeen()
     val forYou = rememberForYou(kind, cats, seen)
-    val shelves: Map<String, List<VodItem>>
-    var bars = emptyMap<Pair<String, String>, Float>()
-    var lefts = emptyMap<Pair<String, String>, String>()
-    if (movies) {
-        shelves = rememberMovieShelves(movieCats, rememberFavouriteMovies(favs, movieCats), marks.progress).associate { (t, l) -> t to l.map { VodItem.Movie(it) } }
-    } else {
-        val newShows = rememberNewEpisodeShows(marks.newKeys, seriesCats)
-        val watching = remember(marks.progress, seen) { ProgressRules.continueWatching(marks.progress.values.playedBy(seen), ProgressKey.EPISODE) }
-        bars = remember(watching) { watching.associate { (it.sourceId to it.itemId) to ProgressRules.bar(it) } }
-        // "S2 E5 · 12 min left": the episode it picks up on, and how much of it is left.
-        lefts = remember(watching) {
-            watching.associate { p -> (p.sourceId to p.itemId) to listOfNotNull("S${p.season} E${p.episode}".takeIf { p.season > 0 }, ProgressRules.timeLeft(p)).joinToString("  ·  ") }
-        }
-        shelves = rememberSeriesShelves(seriesCats, newShows, rememberFavouriteSeries(favs, seriesCats), watching).associate { (t, l) -> t to l.map { VodItem.Show(it) } }
-    }
-    fun barOf(item: VodItem, shelf: String) =
-        if (shelf == CONTINUE_WATCHING && item is VodItem.Show) item.g.copies.firstNotNullOfOrNull { bars[it.sourceId to it.seriesId] } ?: 0f else 0f
-    fun leftOf(item: VodItem, shelf: String) =
-        if (shelf == CONTINUE_WATCHING && item is VodItem.Show) item.g.copies.firstNotNullOfOrNull { lefts[it.sourceId to it.seriesId] }?.ifEmpty { null } else null
+    val vod = rememberVodShelves(kind, cats, marks, favs, seen)
+    val shelves = vod.shelves
+    fun barOf(item: VodItem, shelf: String) = vod.barOf(item, shelf)
+    fun leftOf(item: VodItem, shelf: String) = vod.leftOf(item, shelf)
 
     val newest = if (movies) "Recently added" else "New episodes"
     val featured = shelves[CONTINUE_WATCHING]?.firstOrNull()?.let { it to CONTINUE_WATCHING }
@@ -485,7 +500,7 @@ internal fun RowScope.HeroCard(title: String, subtitle: String?, art: String?, t
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xC8000000))))
         OnDarkArt {
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 22.gx, vertical = 18.gx)) {
-                Text(title, fontSize = (if (subtitle != null) 22 else 16).gsp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, fontSize = (if (subtitle != null) 22 else 16).gsp, fontWeight = FontWeight.SemiBold, fontFamily = HeadingFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 subtitle?.let { Text(it, fontSize = 15.gsp, color = Glass.Dim, maxLines = 1, modifier = Modifier.padding(top = 4.gx)) }
             }
         }
@@ -496,15 +511,17 @@ internal fun RowScope.HeroCard(title: String, subtitle: String?, art: String?, t
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ProvidersShelf(providers: List<Provider>, target: String?, onOpen: (Provider) -> Unit) {
-    Box(Modifier.padding(horizontal = FOCUS_ROOM).fillMaxWidth().glass(RoundedCornerShape(26.gx))) {
+    // Lantern sets the logo tiles straight on the page, each one's art fitted to its button.
+    val lantern = Tv.lantern
+    Box(Modifier.padding(horizontal = FOCUS_ROOM).fillMaxWidth().then(if (lantern) Modifier else Modifier.glass(RoundedCornerShape(26.gx)))) {
         val row = rememberLazyListState()
-        LazyRow(Modifier.focusRestorer(), state = row, contentPadding = PaddingValues(18.gx), horizontalArrangement = Arrangement.spacedBy(16.gx), verticalAlignment = Alignment.CenterVertically) {
+        LazyRow(Modifier.focusRestorer(), state = row, contentPadding = PaddingValues(if (lantern) 8.gx else 18.gx), horizontalArrangement = Arrangement.spacedBy(16.gx), verticalAlignment = Alignment.CenterVertically) {
             items(providers, key = { it.name }) { p ->
                 FocusBox(
-                    onClick = { onOpen(p) }, outline = true, scale = FOCUS_SCALE, lift = Lift.Tilt, color = Color.Black, shape = RoundedCornerShape(10.gx),
-                    modifier = entryPoint(target == "provider/${p.name}").size(168.gx, 95.gx),
+                    onClick = { onOpen(p) }, outline = true, scale = if (lantern) 1.06f else FOCUS_SCALE, lift = Lift.Tilt, color = Color.Black, shape = RoundedCornerShape(if (lantern) 14.gx else 10.gx),
+                    modifier = entryPoint(target == "provider/${p.name}").size(if (lantern) 170.gx else 168.gx, if (lantern) 96.gx else 95.gx),
                 ) {
-                    Image(painterResource(p.art), contentDescription = p.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    Image(painterResource(p.art), contentDescription = p.label, contentScale = if (lantern) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     // Brand-coloured art fills every tile (backlog item 10); a faint rim keeps dark ones edged on the dark panel.
                     Box(Modifier.matchParentSize().border(1.dp, Glass.Line, RoundedCornerShape(10.gx)))
                 }
@@ -528,6 +545,7 @@ private fun PillRow(content: androidx.compose.foundation.lazy.LazyListScope.() -
 /** A language, category or Adult Content pill. */
 @Composable
 private fun BigPill(text: String, modifier: Modifier = Modifier, lock: Boolean = false, onClick: () -> Unit) {
+    if (Tv.lantern && !lock) return LanternChip(text, false, onClick, modifier)
     GlassPill(
         text, onClick, modifier, fill = Glass.Raised, border = true, fontSize = 15.gsp, padH = 22.gx, padV = 12.gx,
         icon = if (lock) ({ Icon(Icons.Filled.Lock, contentDescription = null, tint = Glass.Dim, modifier = Modifier.size(16.gx)) }) else null,

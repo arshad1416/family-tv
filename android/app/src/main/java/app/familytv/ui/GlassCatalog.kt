@@ -201,6 +201,9 @@ private val NETWORKS: Map<String, List<Regex>> = mapOf(
     "USA" to listOf("ABC", "CBS", "NBC", "FOX", "PBS", "(?:THE )?CW").map { "(?:$it)(?! (?:SPORTS?|NEWS|BUSINESS|DEPORTES|SOCCER|WEATHER|GOLF)\\b)" },
 ).mapValues { (_, names) -> names.map { Regex("""^\W*(?:$it)\b""", RegexOption.IGNORE_CASE) } }
 
+/** Whether [country] has a networks list ([networksFirst] sorts its channels). */
+fun hasNetworks(country: String?): Boolean = country != null && country in NETWORKS
+
 /**
  * [channels] of [country] with the broadcast networks first, each network's channels together (every
  * CBC, then every CTV, then Global…) and in name order; the rest follow in the order they came

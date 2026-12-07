@@ -164,7 +164,7 @@ fun PlayerGuide(
         repeat(5) { withFrameNanos { }; if (entry.attached > 0 && runCatching { entry.requester.requestFocus() }.isSuccess) return@LaunchedEffect }
     }
     // Turning solid as the video shrinks reads as one move; the activity animates the video over the same time.
-    val backdrop by animateColorAsState(if (mode == GuideMode.Picture) Color(0xFF0B0F18) else Color(0xD9060A14), tween(PlayerController.VIDEO_MOVE_MS.toInt()), label = "backdrop")
+    val backdrop by animateColorAsState(if (mode == GuideMode.Picture) Color(0xFF0B0F18) else Tv.Scrim.copy(alpha = 217 / 255f), tween(PlayerController.VIDEO_MOVE_MS.toInt()), label = "backdrop")
     Box(
         Modifier.fillMaxSize().drawBehind {
             // The video shows through a hole, since anything drawn over the player's surface hides it.

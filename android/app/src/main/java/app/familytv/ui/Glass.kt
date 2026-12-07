@@ -343,6 +343,7 @@ internal fun GlassClock() {
 /** A small section heading ("Providers"). */
 @Composable
 internal fun GlassHeading(text: String, modifier: Modifier = Modifier) {
+    if (Tv.lantern) return LanternHeading(text, modifier)
     Text(text, fontSize = 17.gsp, fontWeight = FontWeight.SemiBold, color = Glass.Soft, modifier = modifier)
 }
 
