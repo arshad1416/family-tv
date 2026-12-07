@@ -435,17 +435,26 @@ private fun ViewersPanel(profile: Profile?) {
  * Left and Right past either end of the text. Touch screens type straight into the field.
  */
 @Composable
-internal fun NameField(value: String, modifier: Modifier, down: FocusRequester? = null, onValue: (String) -> Unit) {
+internal fun NameField(
+    value: String,
+    modifier: Modifier,
+    down: FocusRequester? = null,
+    focus: FocusRequester? = null,
+    focusChanged: (Boolean) -> Unit = {},
+    onValue: (String) -> Unit,
+) {
     if (LocalFormFactor.current.touch) return TypingField(value, modifier, onValue, onLeave = { _, _ -> })
     var editing by remember { mutableStateOf(false) }
-    val box = remember { FocusRequester() }
+    val own = remember { FocusRequester() }
+    // A caller's requester, when given, is the box's own, so it can focus or track the box itself.
+    val box = focus ?: own
     val focusManager = LocalFocusManager.current
     // The box stays put while the field opens over it, so focus always has somewhere to be: it moves to
     // the field once that's there, and back to the box before the field goes.
     Box(modifier) {
         FocusBox(
             onClick = { editing = true },
-            modifier = Modifier.width(320.dp).then(if (down != null) Modifier.focusProperties { this.down = down } else Modifier).focusRequester(box),
+            modifier = Modifier.width(320.dp).then(if (down != null) Modifier.focusProperties { this.down = down } else Modifier).onFocusChanged { focusChanged(it.isFocused) }.focusRequester(box),
             color = Tv.Raised, shape = RoundedCornerShape(24.dp),
         ) {
             Text(value.ifEmpty { "Name" }, Modifier.padding(horizontal = 18.dp, vertical = 10.dp), fontSize = 17.sp, color = if (value.isEmpty()) Tv.Muted else Tv.Text, maxLines = 1)

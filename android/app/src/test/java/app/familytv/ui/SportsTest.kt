@@ -60,4 +60,61 @@ class SportsTest {
         assertEquals(listOf("Sportsnet NHL", "NHL 01"), groups[Sport.Hockey]!!.map { it.name })
         assertEquals(listOf("TSN 1"), groups[Sport.More]!!.map { it.name })
     }
+
+    private fun oneCategory(name: String = "CA| SPORTS EN") = listOf(CategoryEntity("s", "live", "1", name, 0, 0))
+    private fun ch(id: String, name: String, num: Int, cat: String = "1") = ChannelEntity("s", id, name, num, null, cat, null, null, 0, 0)
+
+    @Test
+    fun bigSportsNetworksLeadThenTheRestThenEvents() {
+        val list = listOf(
+            ch("a", "Other A", 1),
+            ch("b", "beIN Sports 1", 2),
+            ch("c", "TNT Sports", 3),
+            ch("d", "FOX Sports 1", 4),
+            ch("e", "NBC Sports", 5),
+            ch("f", "CBS Sports Network", 6),
+            ch("g", "SN 360", 7),
+            ch("h", "Sportsnet One", 8),
+            ch("n", "Rogers Sportsnet East", 14),
+            ch("i", "TSN 3", 9),
+            ch("j", "ESPN 2", 10),
+            ch("k", "Other B", 11),
+            ch("l", "PPV EVENT 01", 12),
+            ch("m", "ESPN+ Event 12", 13),
+        )
+        assertEquals(
+            listOf(
+                "ESPN 2", "TSN 3", "Rogers Sportsnet East", "SN 360", "Sportsnet One", "CBS Sports Network", "NBC Sports",
+                "FOX Sports 1", "TNT Sports", "beIN Sports 1", "Other A", "Other B", "PPV EVENT 01", "ESPN+ Event 12",
+            ),
+            groupBySport(oneCategory(), list)[Sport.More]!!.map { it.name },
+        )
+    }
+
+    @Test
+    fun eventChannelsGoLastByNameOrCategory() {
+        val cats = listOf(
+            CategoryEntity("s", "live", "1", "CA| SPORTS EN", 0, 0),
+            CategoryEntity("s", "live", "2", "US| SPORTS PPV EVENTS", 1, 0),
+        )
+        val list = listOf(
+            ch("a", "Other Sports 1", 1),
+            ch("b", "PPV EVENT 09", 2),
+            ch("c", "ESPN 2", 3),
+            ch("d", "Random Sports", 2, "2"),
+        )
+        // ESPN leads; PPV EVENT 09 is one by name, Random Sports by its category; both keep their relative order.
+        assertEquals(listOf("ESPN 2", "Other Sports 1", "PPV EVENT 09", "Random Sports"), groupBySport(cats, list)[Sport.More]!!.map { it.name })
+    }
+
+    @Test
+    fun countryPrefixesAreIgnoredWhenFindingTheNetwork() {
+        val list = listOf(
+            ch("a", "US| ESPN 2 HD", 1),
+            ch("b", "CA| TSN 3", 2),
+            ch("c", "UK: beIN SPORTS 1", 3),
+            ch("d", "Other", 4),
+        )
+        assertEquals(listOf("US| ESPN 2 HD", "CA| TSN 3", "UK: beIN SPORTS 1", "Other"), groupBySport(oneCategory(), list)[Sport.More]!!.map { it.name })
+    }
 }
