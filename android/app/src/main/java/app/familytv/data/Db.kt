@@ -201,6 +201,10 @@ interface CatalogDao {
     @RawQuery suspend fun rawChannels(q: SupportSQLiteQuery): List<ChannelEntity>
     @RawQuery suspend fun rawMovies(q: SupportSQLiteQuery): List<MovieEntity>
     @RawQuery suspend fun rawSeries(q: SupportSQLiteQuery): List<SeriesEntity>
+    // Built by ProgrammeSearch; call searchProgrammes instead.
+    @RawQuery suspend fun rawProgrammes(q: SupportSQLiteQuery): List<ProgrammeEntity>
+    /** The channels that show these guide ids (an HD and an SD copy share one), in channel order. */
+    @Query("SELECT * FROM channels WHERE epgId IN (:epgIds) ORDER BY num, name") suspend fun channelsByEpg(epgIds: List<String>): List<ChannelEntity>
     @Query("SELECT * FROM movies ORDER BY added DESC LIMIT :limit") suspend fun recentMovies(limit: Int): List<MovieEntity>
     /** Best rated first; providers rate out of 10, so anything above that is junk and left out. */
     @Query("SELECT * FROM movies WHERE CAST(rating AS REAL) BETWEEN :min AND 10 ORDER BY CAST(rating AS REAL) DESC, added DESC LIMIT :limit")
