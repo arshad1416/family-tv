@@ -74,6 +74,7 @@ class SharedStateSyncTest {
     fun anEditHereIsSentOnceAndAViewerRemovedHereIsSentAsADeletion() = runBlocking {
         val state = shared()
         val dad = app.viewers.add(Profile(), "Dad", false)!!
+        app.viewers.setFavourites(dad.id, listOf(FavouriteEntity("live", "s", "1", "CBC", 1)))
         pull("", 0)
         pushed()
         state.sync()
@@ -85,7 +86,6 @@ class SharedStateSyncTest {
         state.sync()
         assertEquals("nothing changed, nothing sent", listOf("GET /api/device/state?since=0"), requests().map { it.first })
 
-        app.viewers.setFavourites(dad.id, listOf(FavouriteEntity("live", "s", "1", "CBC", 1)))
         app.viewers.remove(dad)
         pull("", 0)
         pushed()
