@@ -41,7 +41,7 @@ internal fun ChannelGroupsPanel() {
         }
         Text(
             "Make your own lists of channels, like \"Dad's news\", next to Favourites in Live TV. Hold OK on a channel to add it to a group or hide it. " +
-                "Each viewer has their own, kept on this TV.",
+                "Each viewer has their own, shared with the profile's other TVs.",
             fontSize = 14.sp, color = Tv.Muted,
         )
         setup.groups.forEach { g ->
