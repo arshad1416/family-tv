@@ -70,6 +70,8 @@ android {
         // Compressed in the APK (10 MB stored, 3.7 MB compressed); a TV unpacks only its own chip's copy.
         jniLibs.useLegacyPackaging = true
     }
+    // The exported Room schemas, so a migration test can open an old database.
+    sourceSets.getByName("test").assets.srcDir("$projectDir/schemas")
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
@@ -130,6 +132,7 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     // D-pad focus tests run the real Compose UI on the JVM.
     testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("androidx.room:room-testing:2.6.1")
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
     // Player tests on an emulator or device: ./gradlew connectedDebugAndroidTest

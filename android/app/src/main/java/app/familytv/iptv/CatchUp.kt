@@ -21,6 +21,9 @@ object CatchUp {
     const val STEP_MS = 10_000L
     /** Pause for longer than this and Resume reopens the stream behind live; a blink does not. */
     const val RESUME_REOPEN_MS = 3_000L
+    /** Days a playlist channel gets when it names a catch-up type but not how many days. */
+    const val DEFAULT_DAYS = 7
+
     /** Without catch-up the player keeps this much already-played video to rewind into. */
     const val BACK_BUFFER_MS = 5 * MIN_MS
 
@@ -57,20 +60,19 @@ object CatchUp {
 
     private fun zone(id: String?): ZoneId = runCatching { ZoneId.of(id?.trim().orEmpty()) }.getOrDefault(ZoneOffset.UTC)
 
-    /**
-     * An Xtream panel's replay: `/timeshift/user/pass/<minutes>/<yyyy-MM-dd:HH-mm>/<id>.ts`, the
-     * start written in the server's own time zone ([timezone], UTC when the panel does not say).
-     */
-    fun xtream(server: String, user: String, pass: String, streamId: String, start: Long, minutes: Int, timezone: String?): String {
-        val at = xtreamStamp.format(Instant.ofEpochMilli(start).atZone(zone(timezone)))
-        return "${server.trimEnd('/')}/timeshift/${enc(user)}/${enc(pass)}/$minutes/$at/$streamId.ts"
-    }
+    /** [start] written the way Xtream panels read it, in the server's own time zone ([timezone], UTC when the panel does not say). */
+    fun stamp(start: Long, timezone: String?): String = xtreamStamp.format(Instant.ofEpochMilli(start).atZone(zone(timezone)))
+
+    /** An Xtream panel's replay URL, built by [XtreamUrls.timeshift] like live ones. */
+    fun xtream(server: String, user: String, pass: String, streamId: String, start: Long, minutes: Int, timezone: String?): String =
+        XtreamUrls.timeshift(server, user, pass, streamId, minutes, stamp(start, timezone))
 
     /** The older `streaming/timeshift.php` form, for panels that only answer that one. */
-    fun xtreamPhp(server: String, user: String, pass: String, streamId: String, start: Long, minutes: Int, timezone: String?): String {
-        val at = xtreamStamp.format(Instant.ofEpochMilli(start).atZone(zone(timezone)))
-        return "${server.trimEnd('/')}/streaming/timeshift.php?username=${enc(user)}&password=${enc(pass)}&stream=$streamId&start=$at&duration=$minutes"
-    }
+    fun xtreamPhp(server: String, user: String, pass: String, streamId: String, start: Long, minutes: Int, timezone: String?): String =
+        XtreamUrls.timeshiftPhp(server, user, pass, streamId, minutes, stamp(start, timezone))
+
+    /** `http://host/live/user/pass/123(.ts)`: a playlist made from an Xtream panel. Credentials stay as the playlist wrote them. */
+    private val xcLive = Regex("""^(.+?)/live/([^/]+)/([^/]+)/(\d+)(?:\.\w+)?$""")
 
     /** An M3U channel's `catchup` attribute and `catchup-source` template, stored as one string ("" for none). */
     fun pack(type: String?, source: String?): String {
@@ -82,7 +84,7 @@ object CatchUp {
     /**
      * An M3U channel's replay URL, or null when its playlist gave no way to build one. [catchup] is
      * [pack]ed. `default` uses the template as the whole URL; `append` adds it to the channel's;
-     * `shift` and `flussonic`-style `?utc=` playlists need no template.
+     * `shift` (`?utc=`) needs no template; `xc` needs the channel URL to be an Xtream live one.
      */
     fun m3u(channelUrl: String, catchup: String, start: Long, stop: Long, now: Long): String? {
         if (catchup.isEmpty()) return null
@@ -95,6 +97,10 @@ object CatchUp {
         return when (type) {
             "default" -> filled.takeIf { template.isNotEmpty() }
             "append" -> if (template.isEmpty()) null else channelUrl + filled
+            // An Xtream-made playlist: the panel's own timeshift URL, from the live one. Its clock is the panel's, which the playlist does not give: UTC.
+            "xc" -> xcLive.matchEntire(channelUrl)?.destructured?.let { (server, user, pass, id) ->
+                "$server/timeshift/$user/$pass/${minutes(start, stop)}/${stamp(start, null)}/$id.ts"
+            }
             "shift" -> channelUrl + (if ('?' in channelUrl) "&" else "?") + "utc=$startS&lutc=$nowS"
             else -> null
         }

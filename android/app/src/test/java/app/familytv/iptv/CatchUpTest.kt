@@ -93,6 +93,22 @@ class CatchUpTest {
     }
 
     @Test
+    fun xcPlaylistsGetTheTimeshiftUrlOfTheirLiveOne() {
+        val xc = CatchUp.pack("xc", "")
+        assertEquals("http://h:80/timeshift/u/p/65/2026-03-08:06-30/12.ts", CatchUp.m3u("http://h:80/live/u/p/12.ts", xc, at, at + 3_600_000, 0))
+        assertEquals("http://h/sub/timeshift/u%20x/p/65/2026-03-08:06-30/12.ts", CatchUp.m3u("http://h/sub/live/u%20x/p/12", xc, at, at + 3_600_000, 0))
+        assertNull("not an Xtream live url", CatchUp.m3u("http://h/stream/12.ts", xc, at, at + 3_600_000, 0))
+    }
+
+    @Test
+    fun theXtreamUrlEscapesCredentialsLikeTheLiveOne() {
+        val live = XtreamUrls.live("http://h", "a b", "p/q", "1")
+        val replay = CatchUp.xtream("http://h", "a b", "p/q", "1", at, 5, null)
+        assertEquals("a%20b/p%2Fq", live.substringAfter("/live/").substringBeforeLast("/"))
+        assertEquals("a%20b/p%2Fq", replay.substringAfter("/timeshift/").substringBefore("/5/"))
+    }
+
+    @Test
     fun m3uWithoutATemplateOrOfAnUnknownTypeHasNoReplay() {
         assertNull(CatchUp.m3u("http://h/1.ts", "", 0, 1, 2))
         assertNull(CatchUp.m3u("http://h/1.ts", CatchUp.pack("append", ""), 0, 1, 2))
@@ -117,6 +133,8 @@ class CatchUpTest {
         M3uParser.parse(StringReader(m3u)) { out += it }
         assertEquals(CatchUp.pack("append", "?utc=\${start}"), out[0].catchup)
         assertEquals(3, out[0].catchupDays)
+        assertEquals("a type with no days keeps a week", CatchUp.DEFAULT_DAYS, out[1].catchupDays)
+        assertEquals(0, out[2].catchupDays)
         assertEquals(CatchUp.pack("default", "http://h/r/\${start}.ts"), out[1].catchup)
         assertEquals("", out[2].catchup)
     }

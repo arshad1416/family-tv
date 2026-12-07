@@ -51,6 +51,8 @@ object M3uParser {
         val header = if (cut >= 0) info.substring(0, cut) else info
         val attrs = attr.findAll(header).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
         val name = (if (cut >= 0) info.substring(cut + 1).trim() else "").ifBlank { attrs["tvg-name"] ?: url.substringAfterLast('/') }
+        val catchup = CatchUp.pack(attrs["catchup"] ?: attrs["catchup-type"] ?: globals["catchup"], attrs["catchup-source"] ?: globals["catchup-source"])
+        val days = (attrs["catchup-days"] ?: attrs["tvg-rec"] ?: attrs["timeshift"] ?: globals["catchup-days"])?.toIntOrNull() ?: 0
         return M3uEntry(
             name = name,
             url = url,
@@ -58,8 +60,9 @@ object M3uParser {
             logo = attrs["tvg-logo"]?.takeIf { it.isNotBlank() },
             tvgId = attrs["tvg-id"]?.takeIf { it.isNotBlank() },
             chno = (attrs["tvg-chno"] ?: attrs["channel-number"])?.toIntOrNull(),
-            catchupDays = (attrs["catchup-days"] ?: attrs["tvg-rec"] ?: attrs["timeshift"])?.toIntOrNull() ?: 0,
-            catchup = CatchUp.pack(attrs["catchup"] ?: attrs["catchup-type"] ?: globals["catchup"], attrs["catchup-source"] ?: globals["catchup-source"]),
+            // A catch-up type with no number of days is taken to keep a week.
+            catchupDays = if (days == 0 && catchup.isNotEmpty()) CatchUp.DEFAULT_DAYS else days,
+            catchup = catchup,
         )
     }
 
