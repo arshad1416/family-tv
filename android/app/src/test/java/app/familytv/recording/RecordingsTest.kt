@@ -18,7 +18,7 @@ private const val MIN = 60_000L
 private const val NOW = 1_800_000_000_000L
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@Config(sdk = [34], application = Application::class)
 class RecordingsTest {
     private val ctx = ApplicationProvider.getApplicationContext<Context>()
     private var clock = NOW

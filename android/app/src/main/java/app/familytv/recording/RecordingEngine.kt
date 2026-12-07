@@ -84,7 +84,7 @@ class RecordingEngine(
             }
             if (cancelled || clock() >= stop) break
             // The stream ended or dropped: wait a moment (so a dead line is not hammered) and join it again.
-            if (++failures > maxFailures) return Result(bytes, "Lost the stream.")
+            if (++failures > maxFailures) return Result(bytes, "Lost the stream.", abort = bytes == 0L)
             val until = clock() + minOf(retryMs * failures, 10_000)
             while (!cancelled && clock() < until && clock() < stop) Thread.sleep(minOf(50, retryMs.coerceAtLeast(1)))
         }
