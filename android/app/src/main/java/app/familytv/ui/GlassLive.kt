@@ -420,6 +420,11 @@ internal fun ChannelBrowser(
     // Only a channel focus is resting on plays, never the first one shown while focus is in the columns.
     val video = rememberLivePreview()
     PreviewFollows(video, shown.takeIf { inList && focused != null })
+    // A new country's channels start where the shown one is, else at the top: the list kept its old scroll, so the row
+    // OK and Down aim for was off screen, never composed, and focus fell back to the category row.
+    LaunchedEffect(channels) {
+        rows.scrollToItem(channels.indexOfFirst { it.sourceId == shown?.sourceId && it.streamId == shown?.streamId }.coerceAtLeast(0))
+    }
     LaunchedEffect(video.resumed) {
         val profile = backTo?.takeIf { away } ?: return@LaunchedEffect
         away = false
