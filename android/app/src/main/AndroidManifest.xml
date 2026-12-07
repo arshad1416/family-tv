@@ -89,6 +89,23 @@
             </intent-filter>
         </receiver>
 
+        <!-- Recording (see recording/RecordingService.kt): one stream at a time, copied to internal storage. -->
+        <service
+            android:name=".recording.RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Copies a live TV channel to a file the viewer asked to record, so it goes on with the app closed" />
+        </service>
+        <receiver android:name=".recording.RecordingReceiver" android:exported="false" />
+        <receiver android:name=".recording.RecordingBootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".start.OpenOnStartService"
             android:exported="false"

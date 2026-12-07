@@ -8,6 +8,8 @@
 -keep class app.familytv.user.ChannelGroup { *; }
 -keep class app.familytv.user.ListedChannel { *; }
 -keep class app.familytv.user.ReminderList { *; }
+-keep class app.familytv.recording.RecordingList { *; }
+-keep class app.familytv.recording.Recording { *; }
 -keep class app.familytv.user.Reminder { *; }
 -keep class app.familytv.user.SharedProgressPage { *; }
 -keep class app.familytv.user.SharedProgressRow { *; }

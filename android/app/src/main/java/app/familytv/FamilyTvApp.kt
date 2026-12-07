@@ -31,6 +31,8 @@ import app.familytv.user.ChannelLists
 import app.familytv.user.Favourites
 import app.familytv.user.GlassPrefs
 import app.familytv.user.LastChannels
+import app.familytv.recording.RecordingAlarms
+import app.familytv.recording.Recordings
 import app.familytv.reminders.ReminderAlarms
 import app.familytv.reminders.ReminderWatcher
 import app.familytv.user.MyCategoryOrder
@@ -77,6 +79,9 @@ class FamilyTvApp : Application(), ImageLoaderFactory {
     val viewers by lazy { Viewers(this) }
     /** Programme reminders set on this TV, and the banner that announces them ([ReminderWatcher]). */
     val reminders by lazy { Reminders(this) }
+
+    /** Recordings: scheduled, running and finished ([RecordingService] writes the files). */
+    val recordings by lazy { Recordings(this) }
     val reminderWatcher by lazy { ReminderWatcher(this) }
     val channelLists by lazy { ChannelLists(this, viewers) }
     /** TMDB's most-voted films and shows, for the order of search results. */
@@ -116,6 +121,8 @@ class FamilyTvApp : Application(), ImageLoaderFactory {
         })
         // Reminders survive a restart of the app: aim the alarm again.
         scope.launch { ReminderAlarms.arm(this@FamilyTvApp) }
+        // A recording left running by a closed process is over; scheduled ones are aimed again.
+        scope.launch { recordings.settleInterrupted(); RecordingAlarms.arm(this@FamilyTvApp) }
         sharedState.watch()
         // Background check-in while the app is closed: picks up portal changes and keeps lists fresh.
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(

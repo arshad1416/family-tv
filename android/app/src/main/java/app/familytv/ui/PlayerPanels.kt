@@ -87,6 +87,8 @@ fun PlayerPanels(
     onClose: () -> Unit,
     sleep: SleepTimer? = null,
     onSleep: (SleepTimer.Choice?) -> Unit = {},
+    /** Records the channel now; null where that makes no sense (not live TV). */
+    onRecord: (() -> Unit)? = null,
 ) {
     if (panel == null) return
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -118,7 +120,7 @@ fun PlayerPanels(
                     }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
                         when (panel) {
-                            PlayerPanel.Menu -> menuRows(tracks, aspect, stats, sleep, first, onOpen)
+                            PlayerPanel.Menu -> menuRows(tracks, aspect, stats, sleep, first, onOpen, onRecord)
                             PlayerPanel.Sleep -> sleepRows(sleep, first) { onSleep(it); onClose() }
                             PlayerPanel.Captions -> captionRows(tracks, online, live, first, onClose)
                             PlayerPanel.Tracks -> trackRows(tracks, aspect, onAspect, first)
@@ -165,13 +167,14 @@ private fun LazyListScope.note(key: String, text: String) = item(key = key) {
     Text(text, fontSize = 13.sp, color = Tv.Muted, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
 }
 
-private fun LazyListScope.menuRows(tracks: PlayerTracks, aspect: Aspect, stats: () -> StreamStats, sleep: SleepTimer?, first: FocusRequester, onOpen: (PlayerPanel) -> Unit) {
+private fun LazyListScope.menuRows(tracks: PlayerTracks, aspect: Aspect, stats: () -> StreamStats, sleep: SleepTimer?, first: FocusRequester, onOpen: (PlayerPanel) -> Unit, onRecord: (() -> Unit)?) {
     item(key = "cc") { PanelRow("Captions", tracks.captionSummary(), focus = first) { onOpen(PlayerPanel.Captions) } }
     item(key = "tracks") {
         val counts = if (tracks.hasChoices) " · ${tracks.audio.size} audio · ${tracks.video.size} video" else ""
         PanelRow("Picture & sound", "Picture: ${aspect.label}$counts") { onOpen(PlayerPanel.Tracks) }
     }
     item(key = "sleep") { PanelRow("Sleep timer", sleepSummary(sleep)) { onOpen(PlayerPanel.Sleep) } }
+    if (onRecord != null) item(key = "record") { PanelRow("Record", "Record this channel now") { onRecord() } }
     item(key = "info") { PanelRow("Stream info", StreamInfo.summary(stats()) ?: "Codec, resolution, bitrate") { onOpen(PlayerPanel.Info) } }
 }
 
