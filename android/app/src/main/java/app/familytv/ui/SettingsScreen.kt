@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
@@ -181,12 +182,28 @@ private fun AboutPanel(config: DeviceConfig, onLicences: () -> Unit) {
 
 /**
  * Stream quality: which quality plays first when there's a choice, for Live TV, Movies and Series.
- * Kept on this TV. Its first button is where focus lands on opening Settings.
+ * Kept on this TV.
  */
 @Composable
 private fun StreamQualityPanel() {
     val ctx = LocalContext.current
     val menus = LocalItemMenus.current
+    // The button the open menu came from, and whether focus is on it.
+    val spots = remember { listOf(Kind.LIVE, Kind.MOVIE, Kind.SERIES).associateWith { FocusRequester() } }
+    val onSpot = remember { mutableStateOf<String?>(null) }
+    var opener by remember { mutableStateOf<String?>(null) }
+    // When the menu closes the dialog takes its focus with it, and the page's own restorer may land elsewhere;
+    // ask for the opener again, frame by frame, until it holds focus.
+    LaunchedEffect(menus.open, opener) {
+        val back = opener ?: return@LaunchedEffect
+        if (menus.open != null) return@LaunchedEffect
+        repeat(60) {
+            if (onSpot.value == back) return@repeat
+            runCatching { spots.getValue(back).requestFocus() }
+            withFrameNanos { }
+        }
+        opener = null
+    }
     Panel {
         Text("Stream quality", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(
@@ -197,11 +214,12 @@ private fun StreamQualityPanel() {
         for ((kind, label) in listOf(Kind.LIVE to "Live TV", Kind.MOVIE to "Movies", Kind.SERIES to "Series")) {
             val pref by ctx.app.quality.flow(kind).collectAsState()
             TvButton("$label: ${pref.label}", {
+                opener = kind
                 menus.open = ItemMenu(
                     "Stream quality · $label",
                     QualityPref.entries.map { q -> (if (q == pref) "✓  ${q.label}" else q.label) to { ctx.app.quality.set(kind, q); Usage.log(Usage.Action.SETTING_CHANGE, qualityWord(kind)) } },
                 )
-            }, entryPoint(kind == Kind.LIVE))
+            }, Modifier.focusRequester(spots.getValue(kind)).onFocusChanged { if (it.isFocused) onSpot.value = kind else if (onSpot.value == kind) onSpot.value = null })
         }
     }
 }
@@ -393,10 +411,15 @@ private fun ViewersPanel(profile: Profile?) {
                     }, if (i == 0) Modifier.focusRequester(afterPin) else Modifier)
                 }
                 if (list.size < Viewers.MAX) {
-                    NameField(name, if (list.isEmpty()) Modifier.focusRequester(afterPin) else Modifier) { name = it.take(Viewers.MAX_NAME) }
+                    val addKey = remember { FocusRequester() }
+                    val kidsKey = remember { FocusRequester() }
+                    // Down from the name goes to Add, then Add as kids: both stay focusable while the name is
+                    // blank (OK does nothing until there's a name), but Add sits nearest below the box, so the
+                    // plain geometric step used to land on Add as kids and skip Add.
+                    NameField(name, if (list.isEmpty()) Modifier.focusRequester(afterPin) else Modifier, down = addKey) { name = it.take(Viewers.MAX_NAME) }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TvButton("Add", { if (viewers.add(profile, name, kids = false) != null) name = "" }, enabled = name.isNotBlank())
-                        if (hasPin) TvButton("Add as kids", { if (viewers.add(profile, name, kids = true) != null) name = "" }, enabled = name.isNotBlank())
+                        TvButton("Add", { if (viewers.add(profile, name, kids = false) != null) name = "" }, Modifier.focusRequester(addKey).focusProperties { down = kidsKey }, enabled = name.isNotBlank())
+                        if (hasPin) TvButton("Add as kids", { if (viewers.add(profile, name, kids = true) != null) name = "" }, Modifier.focusRequester(kidsKey), enabled = name.isNotBlank())
                     }
                     if (!hasPin) Text("A kids viewer needs a parental PIN: set one for this profile in the portal.", fontSize = 14.sp, color = Tv.Muted)
                 }
@@ -412,7 +435,7 @@ private fun ViewersPanel(profile: Profile?) {
  * Left and Right past either end of the text. Touch screens type straight into the field.
  */
 @Composable
-internal fun NameField(value: String, modifier: Modifier, onValue: (String) -> Unit) {
+internal fun NameField(value: String, modifier: Modifier, down: FocusRequester? = null, onValue: (String) -> Unit) {
     if (LocalFormFactor.current.touch) return TypingField(value, modifier, onValue, onLeave = { _, _ -> })
     var editing by remember { mutableStateOf(false) }
     val box = remember { FocusRequester() }
@@ -421,7 +444,8 @@ internal fun NameField(value: String, modifier: Modifier, onValue: (String) -> U
     // the field once that's there, and back to the box before the field goes.
     Box(modifier) {
         FocusBox(
-            onClick = { editing = true }, modifier = Modifier.width(320.dp).focusRequester(box),
+            onClick = { editing = true },
+            modifier = Modifier.width(320.dp).then(if (down != null) Modifier.focusProperties { this.down = down } else Modifier).focusRequester(box),
             color = Tv.Raised, shape = RoundedCornerShape(24.dp),
         ) {
             Text(value.ifEmpty { "Name" }, Modifier.padding(horizontal = 18.dp, vertical = 10.dp), fontSize = 17.sp, color = if (value.isEmpty()) Tv.Muted else Tv.Text, maxLines = 1)

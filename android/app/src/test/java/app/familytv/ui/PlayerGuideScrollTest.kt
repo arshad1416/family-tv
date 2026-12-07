@@ -66,6 +66,18 @@ class PlayerGuideScrollTest {
 
     private fun idle(ms: Long) = repeat((ms / 16).toInt().coerceAtLeast(1)) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
 
+    /** Room answers on its own threads, so the main looper needs real time between its turns for a query's result to land. */
+    private fun idleReal(ms: Long) = repeat((ms / 25).toInt().coerceAtLeast(1)) { Thread.sleep(25); idle(32) }
+
+    /** Idles the looper in real time until [condition] holds, as a viewer's remote would wait, with a timeout. */
+    private fun waitUntil(timeout: Long = 5_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeout
+        while (!condition()) {
+            assertTrue("condition not met within ${timeout}ms", System.currentTimeMillis() < deadline)
+            idleReal(32)
+        }
+    }
+
     private lateinit var activity: ComponentActivity
     private lateinit var overlay: ComposeView
     private val picks = mutableListOf<Int>()
@@ -97,7 +109,9 @@ class PlayerGuideScrollTest {
         open = true
         overlay.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         overlay.requestFocus()
-        idle(1_000)
+        // The guide's data and its entry focus arrive off the main thread, in real time.
+        waitUntil { overlay.hasFocus() }
+        idleReal(300)
     }
 
     private fun press(code: Int) {
