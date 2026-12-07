@@ -85,17 +85,20 @@ object RecordingRules {
         val stamp = SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.ROOT).apply { timeZone = zone }.format(start)
         fun clean(s: String) = s.replace(Regex("[^\\p{L}\\p{N}]+"), "_").trim('_')
         val base = listOf(stamp, clean(title), clean(channel)).filter { it.isNotEmpty() }.joinToString("_")
-        return base.take(MAX_NAME).trimEnd('_') + ".ts"
+        // Cut on a code point, not in the middle of a letter outside the basic plane (a surrogate pair).
+        val cut = if (base.length > MAX_NAME) base.substring(0, if (Character.isHighSurrogate(base[MAX_NAME - 1])) MAX_NAME - 1 else MAX_NAME) else base
+        return cut.trimEnd('_') + ".ts"
     }
 
     /** [name], or with "-2", "-3"… before the extension when it is [taken]. */
     fun unique(name: String, taken: Set<String>): String {
         if (name !in taken) return name
-        val stem = name.substringBeforeLast('.')
-        val ext = name.substringAfterLast('.', "")
+        val dot = name.lastIndexOf('.')
+        val stem = if (dot < 0) name else name.substring(0, dot)
+        val ext = if (dot < 0) "" else name.substring(dot)
         var n = 2
-        while ("$stem-$n.$ext" in taken) n++
-        return "$stem-$n.$ext"
+        while ("$stem-$n$ext" in taken) n++
+        return "$stem-$n$ext"
     }
 
     /** Where playback picks up: null within the first 10 s, or when the viewer got to the last 30 s. */
