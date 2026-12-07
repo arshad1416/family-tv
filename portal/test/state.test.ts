@@ -66,6 +66,23 @@ describe("viewers, favourites and channel setup shared by a profile", () => {
     expect((await pull(env, "lounge", gone.seq)).entries[0]).toMatchObject({ deleted: false, value: { b: 2 } });
   });
 
+  it("drops tombstones older than 180 days but never the row holding the highest seq", async () => {
+    const env = await setup();
+    const old = Date.now() - 200 * 24 * 3600 * 1000;
+    await push(env, "lounge", [{ key: "v/a/seen", deleted: true, updatedAt: old }, { key: "v/b/seen", deleted: true, updatedAt: old }, doc("reminders", [], Date.now())]);
+    // Old tombstones at seq 1 and 2, a live document at seq 3: the next push drops the two tombstones.
+    await push(env, "lounge", [doc("viewers", [], Date.now())]);
+    const keys = (await pull(env, "bedroom")).entries.map((e) => e.key);
+    expect(keys).toEqual(["reminders", "viewers"]);
+    // When the old tombstone holds the highest seq it stays, so the profile's seq does not go back.
+    const env2 = await setup();
+    await push(env2, "lounge", [{ key: "v/a/seen", deleted: true, updatedAt: old }]);
+    await push(env2, "lounge", []);
+    const page = await pull(env2, "bedroom");
+    expect(page.entries.map((e) => e.key)).toEqual(["v/a/seen"]);
+    expect(page.seq).toBe(1);
+  });
+
   it("tells heartbeats when there is something new to pull", async () => {
     const env = await setup();
     const seq = async () => (await (await call(env, "bedroom", "POST", "/api/device/heartbeat", {})).json<{ stateSeq: number }>()).stateSeq;

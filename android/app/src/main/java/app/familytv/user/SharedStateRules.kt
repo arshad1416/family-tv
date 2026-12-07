@@ -84,6 +84,29 @@ object SharedStateRules {
         return joined
     }
 
+    /** The viewers after a first join, and which of this TV's ids became the profile's (same name and kids flag). */
+    data class ViewerJoin(val viewers: List<Viewer>, val remap: Map<String, String>)
+
+    /**
+     * This TV's [local] viewers meeting the profile's [remote] ones for the first time. A local viewer with the same
+     * trimmed, case-insensitive name and kids flag as a profile viewer is that viewer (the profile's id wins, so [remap]
+     * says where their lists go); the others are added while there is room under [max].
+     */
+    fun joinViewers(local: List<Viewer>, remote: List<Viewer>, max: Int): ViewerJoin {
+        fun same(a: Viewer, b: Viewer) = a.kids == b.kids && a.name.trim().equals(b.name.trim(), ignoreCase = true)
+        val result = remote.distinctBy { it.id }.take(max).toMutableList()
+        val remap = HashMap<String, String>()
+        for (l in local) {
+            if (result.any { it.id == l.id }) continue
+            val match = result.firstOrNull { same(it, l) }
+            when {
+                match != null -> remap[l.id] = match.id
+                result.size < max -> result += l
+            }
+        }
+        return ViewerJoin(result, remap)
+    }
+
     private fun identityOf(key: String, e: JsonElement): String {
         if (e !is JsonObject) return e.toString()
         fun s(name: String) = e.get(name)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()

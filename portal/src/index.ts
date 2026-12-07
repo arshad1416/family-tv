@@ -894,7 +894,8 @@ const STATE_PUSH_MAX = 50;
 const STATE_PAGE = 200;
 const STATE_VALUE_MAX = 64 * 1024;
 const STATE_KEYS_MAX = 200;
-/** Tombstones are kept (a TV off for months must still hear of a deletion, and seqs must never go back), within this many rows in all. */
+/** Tombstones are kept this long (a TV off for months must still hear of a deletion), and within this many rows in all. */
+const STATE_TOMBSTONE_MS = 180 * 24 * 3600 * 1000;
 const STATE_ROWS_MAX = 600;
 /** Keys a TV may keep: the shared lists, and a viewer's own favourites, channel setup and seen marks. */
 const STATE_KEY = /^(viewers|reminders|v\/[A-Za-z0-9_-]{1,40}\/(favourites|channels|seen))$/;
@@ -936,6 +937,10 @@ async function statePush(req: Request, env: Env) {
   if (!Array.isArray(b.entries) || b.entries.length > STATE_PUSH_MAX) throw new HttpError(400, `entries: a list of up to ${STATE_PUSH_MAX}`);
   const now = Date.now();
   const entries = b.entries.map((e) => stateEntry(e, now)).filter((e): e is StateEntry => e !== null);
+  // An old tombstone has reached every TV by now. The row holding the highest seq stays, so seqs never go back.
+  await env.DB.prepare(
+    "DELETE FROM profile_state WHERE profile_id = ? AND deleted = 1 AND updated_at < ? AND seq < (SELECT MAX(seq) FROM profile_state WHERE profile_id = ?)",
+  ).bind(profileId, now - STATE_TOMBSTONE_MS, profileId).run();
   const { results } = await env.DB.prepare("SELECT key, deleted FROM profile_state WHERE profile_id = ?").bind(profileId).all<{ key: string; deleted: number }>();
   const known = new Set(results.map((r) => r.key));
   let live = results.filter((r) => r.deleted === 0).length;

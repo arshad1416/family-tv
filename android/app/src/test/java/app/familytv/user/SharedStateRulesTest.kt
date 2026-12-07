@@ -118,4 +118,16 @@ class SharedStateRulesTest {
         val remote = json("""{"hidden":[],"groups":[]}""")
         assertEquals(remote, SharedStateRules.firstMerge("v/dad/channels", json("""{"hidden":[{"sourceId":"s","streamId":"1","name":"x"}],"groups":[]}"""), remote))
     }
+
+    @Test
+    fun sameNamedViewersBecomeTheProfilesAndOthersAreAddedWithinTheCap() {
+        val remote = listOf(Viewer("r1", "Dad"), Viewer("r2", "Kid", kids = true))
+        val local = listOf(Viewer("l1", "  dad "), Viewer("l2", "Kid"), Viewer("l3", "Kid", kids = true), Viewer("l4", "Gran"), Viewer("r2", "Kid", kids = true))
+        val join = SharedStateRules.joinViewers(local, remote, 8)
+        // "dad" is Dad; "Kid" without the kids flag is someone else; the kids "Kid" is the profile's; r2 is already there.
+        assertEquals(mapOf("l1" to "r1", "l3" to "r2"), join.remap)
+        assertEquals(listOf("r1", "r2", "l2", "l4"), join.viewers.map { it.id })
+        assertEquals(3, SharedStateRules.joinViewers(local, remote, 3).viewers.size)
+        assertEquals(listOf("r1"), SharedStateRules.joinViewers(emptyList(), remote, 1).viewers.map { it.id })
+    }
 }

@@ -93,4 +93,25 @@ class SharedStateSyncTest {
         val body = requests()[1].second
         assertTrue(body, body.contains("\"deleted\":true"))
     }
+
+    @Test
+    fun aSecondTvsSameNamedViewerBecomesTheProfilesWithBothFavourites() = runBlocking {
+        val state = shared()
+        val mine = app.viewers.add(Profile(), " dad", false)!!
+        val other = app.viewers.add(Profile(), "Mum", false)!!
+        app.viewers.setFavourites(mine.id, listOf(FavouriteEntity("live", "s", "1", "CBC", 5)))
+        pull(
+            """{"key":"viewers","value":[{"id":"prof-dad","name":"Dad"}],"updatedAt":1000},""" +
+                """{"key":"v/prof-dad/favourites","value":[{"kind":"live","sourceId":"s","itemId":"2","name":"CTV","addedAt":6}],"updatedAt":1000}""",
+            2,
+        )
+        pushed(3)
+        state.sync()
+        assertEquals(listOf("prof-dad", other.id), app.viewers.all().map { it.id })
+        assertEquals(setOf("CTV", "CBC"), app.viewers.favouritesOf("prof-dad").map { it.name }.toSet())
+        assertTrue(app.viewers.favouritesOf(mine.id).isEmpty())
+        // The join goes out: the viewers list and Dad's favourites.
+        val sent = requests().filter { it.first.startsWith("POST") }.joinToString { it.second }
+        assertTrue(sent, sent.contains("Mum") && sent.contains("CBC"))
+    }
 }

@@ -90,11 +90,34 @@ class SharedState(private val app: FamilyTvApp, private val portal: PortalClient
                 metas[e.key] = SharedStateRules.Meta(e.updatedAt, 0, deleted = true)
                 continue
             }
+            if (e.key == SharedStateRules.VIEWERS && meta == null && app.viewers.all().isNotEmpty()) {
+                joinViewers(e.value)
+                // The profile's list as received is what was last synced, so the join goes out on the next push.
+                metas[e.key] = SharedStateRules.Meta(e.updatedAt, SharedStateRules.hash(e.value))
+                continue
+            }
             val own = if (meta == null) snapshot()[e.key] else null
             val value = if (own != null && own != e.value) SharedStateRules.firstMerge(e.key, own, e.value) else e.value
             write(e.key, value)
             // Joined with this TV's own: the profile's copy is the one it last synced, so the join goes out next push.
             metas[e.key] = SharedStateRules.Meta(e.updatedAt, if (value === e.value) snapshot()[e.key]?.let(SharedStateRules::hash) ?: 0 else SharedStateRules.hash(e.value))
+        }
+    }
+
+    /**
+     * This TV's viewers meeting the profile's: same-named ones become the profile's (their favourites and played titles
+     * are carried over, and the profile's channel setup is kept), the rest are added while there is room.
+     */
+    private fun joinViewers(remote: JsonElement) {
+        val local = app.viewers.all()
+        val join = SharedStateRules.joinViewers(local, remote.list(Viewer::class.java), Viewers.MAX)
+        val carried = join.remap.keys.associateWith { Triple(app.viewers.favouritesOf(it), app.viewers.seenOf(it), app.channelLists.setupOf(it)) }
+        write(SharedStateRules.VIEWERS, gson.toJsonTree(join.viewers))
+        for ((old, new) in join.remap) {
+            val (favs, seen, setup) = carried.getValue(old)
+            app.viewers.setFavourites(new, favs)
+            app.viewers.setSeen(new, seen)
+            if (app.channelLists.setupOf(new).let { it.hidden.isEmpty() && it.groups.isEmpty() }) app.channelLists.put(new, setup)
         }
     }
 
