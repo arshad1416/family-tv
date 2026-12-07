@@ -1,0 +1,120 @@
+Family TV
+Copyright (C) 2026 The Family TV authors
+
+Family TV is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License, version 3, as published by the Free
+Software Foundation. It is distributed WITHOUT ANY WARRANTY. The full text is
+in LICENSE (and in the app, under Settings > This TV > Licences and source).
+
+Corresponding source: https://github.com/arshad1416/family-tv
+
+The app is built from the Android sources under android/, the Cloudflare portal
+under portal/ (a separate program the app talks to) and, once added, the native
+resolver under native/rdplus. Everything below is bundled in, or linked into, the
+Android app and keeps its own licence. Every licence listed is compatible with
+GPL-3.0 (Apache-2.0 only with version 3, which is why the whole app is GPL-3.0;
+see the note at the end).
+
+ANDROID LIBRARIES (shipped in the app)
+
+  AndroidX Compose (BOM 2025.05.01: foundation, ui, material-icons-core), TV Material 1.0.0,
+  Activity 1.9.3, Lifecycle 2.8.7, Room, WorkManager 2.9.1, ProfileInstaller 1.4.0
+                                          - Apache-2.0
+  AndroidX Media3 (ExoPlayer, HLS, OkHttp data source, UI)
+                                          - Apache-2.0
+  Kotlin standard library, kotlinx.coroutines 1.9.0
+                                          - Apache-2.0
+  OkHttp 4.12.0 and Okio                  - Apache-2.0
+  Gson 2.11.0                             - Apache-2.0
+  Coil 2.7.0                              - Apache-2.0
+  ZXing core 3.5.3                        - Apache-2.0
+  Rive Android 10.4.5 (and its runtime)   - MIT
+  desugar_jdk_libs 2.1.2 (core library desugaring)
+                                          - GPL-2.0 with the Classpath Exception (OpenJDK
+                                            derived). The exception lets it be combined
+                                            with other licences; it is also GPL-3.0
+                                            compatible.
+
+FONTS (bundled in the app)
+
+  Bricolage Grotesque                     - SIL Open Font License 1.1
+  Inter                                   - SIL Open Font License 1.1
+  (licence texts: assets/licences/BricolageGrotesque-OFL.txt, Inter-OFL.txt)
+
+NATIVE RESOLVER (Rust, linked into the app as a shared library)
+
+  rdplus-resolver, from native/rdplus     - GPL-3.0-only (see native/rdplus/LICENSE
+                                            and THIRD_PARTY_RDPLUS.md for its provenance)
+  Its Rust dependencies, as resolved in native/rdplus/Cargo.lock (Android targets):
+  adler2 2.0.1 - 0BSD OR MIT OR Apache-2.0
+  aho-corasick 1.1.5 - Unlicense OR MIT
+  base64 0.23.1 - MIT OR Apache-2.0
+  bytes 1.12.1 - MIT
+  cc 1.8.0 - MIT OR Apache-2.0
+  cesu8 1.1.0 - Apache-2.0/MIT
+  cfg-if 1.0.5 - MIT OR Apache-2.0
+  combine 4.6.8 - MIT
+  crc32fast 1.5.2 - MIT OR Apache-2.0
+  find-msvc-tools 0.1.14 - MIT OR Apache-2.0
+  flate2 1.1.10 - MIT OR Apache-2.0
+  getrandom 0.2.17 - MIT OR Apache-2.0
+  http 1.5.0 - MIT OR Apache-2.0
+  httparse 1.10.1 - MIT OR Apache-2.0
+  itoa 1.0.18 - MIT OR Apache-2.0
+  jni 0.21.1 - MIT/Apache-2.0
+  jni-sys 0.3.1 - MIT OR Apache-2.0
+  jni-sys 0.4.1 - MIT OR Apache-2.0
+  jni-sys-macros 0.4.1 - MIT OR Apache-2.0
+  libc 0.2.190 - MIT OR Apache-2.0
+  log 0.4.34 - MIT OR Apache-2.0
+  memchr 2.8.3 - Unlicense OR MIT
+  miniz_oxide 0.9.1 - MIT OR Zlib OR Apache-2.0
+  once_cell 1.21.4 - MIT OR Apache-2.0
+  percent-encoding 2.3.2 - MIT OR Apache-2.0
+  proc-macro2 1.0.107 - MIT OR Apache-2.0
+  quote 1.0.47 - MIT OR Apache-2.0
+  regex 1.13.1 - MIT OR Apache-2.0
+  regex-automata 0.4.18 - MIT OR Apache-2.0
+  regex-syntax 0.8.11 - MIT OR Apache-2.0
+  ring 0.17.14 - Apache-2.0 AND ISC
+  rustls 0.23.46 - Apache-2.0 OR ISC OR MIT
+  rustls-pki-types 1.15.1 - MIT OR Apache-2.0
+  rustls-webpki 0.103.15 - ISC
+  same-file 1.0.6 - Unlicense/MIT
+  serde 1.0.229 - MIT OR Apache-2.0
+  serde_core 1.0.229 - MIT OR Apache-2.0
+  serde_derive 1.0.229 - MIT OR Apache-2.0
+  serde_json 1.0.154 - MIT OR Apache-2.0
+  shlex 2.0.1 - MIT OR Apache-2.0
+  simd-adler32 0.3.10 - MIT
+  subtle 2.6.1 - BSD-3-Clause
+  syn 2.0.119 - MIT OR Apache-2.0
+  syn 3.0.9 - MIT OR Apache-2.0
+  thiserror 1.0.69 - MIT OR Apache-2.0
+  thiserror-impl 1.0.69 - MIT OR Apache-2.0
+  tinyvec 1.13.3 - Zlib OR Apache-2.0 OR MIT
+  unicode-ident 1.0.27 - (MIT OR Apache-2.0) AND Unicode-3.0
+  unicode-normalization 0.1.25 - MIT OR Apache-2.0
+  untrusted 0.9.0 - ISC
+  ureq 3.4.2 - MIT OR Apache-2.0
+  ureq-proto 0.6.4 - MIT OR Apache-2.0
+  utf8-zero 0.8.1 - MIT OR Apache-2.0
+  walkdir 2.5.0 - Unlicense/MIT
+  webpki-roots 1.0.9 - CDLA-Permissive-2.0
+  zeroize 1.9.1 - Apache-2.0 OR MIT
+  zmij 1.0.23 - MIT
+
+BUILD AND TEST ONLY (not distributed in the app)
+
+  JUnit 4.13.2 (EPL-1.0), kxml2 2.3.0 (BSD-style), kotlinx-coroutines-test (Apache-2.0),
+  OkHttp MockWebServer (Apache-2.0), Robolectric 4.13 (MIT), AndroidX test (Apache-2.0).
+
+NOTES FOR REDISTRIBUTORS
+
+  - Apache-2.0 code may be included in a GPL-3.0 work; it may not be included in a
+    GPL-2.0-only work. The app as a whole is therefore GPL-3.0-only.
+  - ring and rustls-webpki carry ISC-style terms (Apache-2.0 AND ISC for ring);
+    webpki-roots (the CA list) is CDLA-Permissive-2.0. All allow redistribution
+    with their notices kept, which this file does.
+  - The portal (portal/) is a separate server program and is not part of the app
+    binary; it is covered by the same GPL-3.0 LICENSE at the repository root.

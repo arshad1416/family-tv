@@ -327,6 +327,14 @@ Adding a paid add-on (a feature the portal switches on per profile): see [ADDONS
 | `portal/` | `npm run dev`, `npm run typecheck`, `npm test` |
 | `android/` | `./gradlew testDebugUnitTest assembleDebug` (the debug build and the unit tests talk to `http://10.0.2.2:8787`, the emulator's view of a local `wrangler dev`, never the release portal; `-PdebugPortalUrl=...` points a debug install elsewhere) |
 
+## Licence
+
+Family TV is free software under the **GNU GPL v3** (`LICENSE`). `NOTICE` lists every library,
+font and crate bundled in the app with its licence. The same texts are in the app under
+Settings > This TV > Licences and source, with the source address
+(<https://github.com/arshad1416/family-tv>). `assets/licences/GPL-3.0.txt` and `NOTICE.txt` are
+copies of the two root files; a unit test fails if they drift apart.
+
 ## Not in v1
 Catch-up and recordings, multiple user profiles per TV, iOS/Apple TV, and an FFmpeg audio decoder for
 boxes without Dolby passthrough (most TV sticks handle AC3/E-AC3 themselves).
