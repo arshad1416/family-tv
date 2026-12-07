@@ -89,6 +89,13 @@ passwords on a remote, and when a TV goes black the portal tells you why.
   OK plays the copy already part-watched, else the language last picked for that film (or any film,
   or show, then the device language), and holding OK lists "Play in English", "Play in French" and
   so on, remembering the pick. Same-titled films released years apart stay separate.
+- **Next episode:** when an episode ends, a card names the one after it and starts it after a 10
+  second countdown; OK starts it at once and Back cancels. After three in a row that started by
+  themselves it asks "Still watching?" instead of counting down. Settings' *Next episode* turns the
+  whole thing off, on that TV.
+- **Skip ahead:** the buttons above a movie's or episode's controls start with *+10* and *+30*,
+  which jump that many seconds ahead. They stand in for skipping an intro or the credits, which a
+  line's files carry no marks for.
 - **Watched marks:** hold OK (or Menu, or a long press on touch) on a movie to mark it watched or
   unwatched. On a show's page, the season button marks the whole season, and holding OK on an
   episode marks it, or every episode up to it. Marking clears the resume point.

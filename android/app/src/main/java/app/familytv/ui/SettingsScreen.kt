@@ -81,6 +81,7 @@ fun SettingsScreen(vm: MainViewModel, config: DeviceConfig) {
             val left: @Composable () -> Unit = {
                 Section("Viewing") {
                     StreamQualityPanel()
+                    NextEpisodePanel()
                     // Only shown when the portal has Trakt set up.
                     if (config.trakt?.clientId != null) TraktPanel()
                 }
@@ -187,6 +188,22 @@ private fun StreamQualityPanel() {
                 )
             }, entryPoint(kind == Kind.LIVE))
         }
+    }
+}
+
+/** Whether an episode's end starts the next one ([AutoNext]). Kept on this TV. */
+@Composable
+private fun NextEpisodePanel() {
+    val prefs = LocalContext.current.app.glassPrefs
+    val on by prefs.autoNext.collectAsState()
+    Panel {
+        Text("Next episode", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "When an episode ends, the next one starts after a ${AutoNext.COUNTDOWN_S} second countdown. Back cancels it, " +
+                "and after ${AutoNext.STILL_WATCHING_AFTER} in a row it asks first.",
+            fontSize = 14.sp, color = Tv.Muted,
+        )
+        TvButton("Play the next episode automatically: ${if (on) "On" else "Off"}", { prefs.setAutoNext(!on) })
     }
 }
 

@@ -716,9 +716,13 @@ fun playLive(ctx: Context, sourceId: String, categoryId: String, index: Int, str
     )
 }
 
-/** [item] names the catalog movie or episode, so the player can resume it and tell Trakt. */
-fun play(ctx: Context, url: String, title: String, item: PlayItem? = null) {
+/**
+ * [item] names the catalog movie or episode, so the player can resume it and tell Trakt.
+ * [autoPlayed] counts the episodes that led into this one by themselves ([AutoNext]).
+ */
+fun play(ctx: Context, url: String, title: String, item: PlayItem? = null, autoPlayed: Int = 0) {
     val i = Intent(ctx, PlayerActivity::class.java).putExtra(PlayerController.EXTRA_URL, url).putExtra(PlayerController.EXTRA_TITLE, title)
+        .putExtra(PlayerController.EXTRA_AUTO_PLAYED, autoPlayed)
     ctx.startPlayer(item?.putInto(i) ?: i)
 }
 
