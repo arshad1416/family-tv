@@ -399,6 +399,8 @@ internal fun ChannelBrowser(
     entry: Boolean = false,
     arrival: PageEntry? = null,
     leftTo: PageEntry? = null,
+    /** Where Up from the first channel goes (Lantern: the chosen country). */
+    upTo: PageEntry? = null,
     backTo: Profile? = null,
     /** Live or Replay beside a channel (Sports), keyed "sourceId/streamId". */
     tags: Map<String, AirTag> = emptyMap(),
@@ -459,7 +461,8 @@ internal fun ChannelBrowser(
                                 tag = tags["${ch.sourceId}/${ch.streamId}"],
                                 modifier = entryPoint(entry && i == 0)
                                     .then(if (arrival != null) landing(arrival, ch == shown) else Modifier)
-                                    .then(if (leftTo != null) Modifier.focusProperties { left = leftTo.orNearest } else Modifier),
+                                    .then(if (leftTo != null) Modifier.focusProperties { left = leftTo.orNearest } else Modifier)
+                                    .then(if (upTo != null && i == 0) Modifier.focusProperties { up = upTo.orNearest } else Modifier),
                                 onFocus = { focused = ch },
                                 onMenu = { menus.open = channelMenu(ctx, ch, Favourites.key(Kind.LIVE, ch.sourceId, ch.streamId) in favKeys, inGroup) },
                             ) {
