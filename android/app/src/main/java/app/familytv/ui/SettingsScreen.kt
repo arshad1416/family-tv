@@ -188,6 +188,22 @@ private fun AboutPanel(config: DeviceConfig, onLicences: () -> Unit) {
 private fun StreamQualityPanel() {
     val ctx = LocalContext.current
     val menus = LocalItemMenus.current
+    // The button the open menu came from, and whether focus is on it.
+    val spots = remember { listOf(Kind.LIVE, Kind.MOVIE, Kind.SERIES).associateWith { FocusRequester() } }
+    val onSpot = remember { mutableStateOf<String?>(null) }
+    var opener by remember { mutableStateOf<String?>(null) }
+    // When the menu closes the dialog takes its focus with it, and the page's own restorer may land elsewhere;
+    // ask for the opener again, frame by frame, until it holds focus.
+    LaunchedEffect(menus.open, opener) {
+        val back = opener ?: return@LaunchedEffect
+        if (menus.open != null) return@LaunchedEffect
+        repeat(60) {
+            if (onSpot.value == back) return@repeat
+            runCatching { spots.getValue(back).requestFocus() }
+            withFrameNanos { }
+        }
+        opener = null
+    }
     Panel {
         Text("Stream quality", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(
@@ -198,11 +214,12 @@ private fun StreamQualityPanel() {
         for ((kind, label) in listOf(Kind.LIVE to "Live TV", Kind.MOVIE to "Movies", Kind.SERIES to "Series")) {
             val pref by ctx.app.quality.flow(kind).collectAsState()
             TvButton("$label: ${pref.label}", {
+                opener = kind
                 menus.open = ItemMenu(
                     "Stream quality · $label",
                     QualityPref.entries.map { q -> (if (q == pref) "✓  ${q.label}" else q.label) to { ctx.app.quality.set(kind, q); Usage.log(Usage.Action.SETTING_CHANGE, qualityWord(kind)) } },
                 )
-            })
+            }, Modifier.focusRequester(spots.getValue(kind)).onFocusChanged { if (it.isFocused) onSpot.value = kind else if (onSpot.value == kind) onSpot.value = null })
         }
     }
 }

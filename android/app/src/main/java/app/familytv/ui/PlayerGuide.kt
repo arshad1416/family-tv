@@ -54,6 +54,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -172,6 +173,9 @@ fun PlayerGuide(
     var intended by remember(listKey) { mutableIntStateOf(entryRow) }
     val list = remember(listKey) { LazyListState(firstVisibleItemIndex = (entryRow - 2).coerceAtLeast(0)) }
     var restore by remember(listKey) { mutableIntStateOf(0) }
+    // Whether the rows themselves hold focus: a successful request hasn't always landed.
+    var rowsFocused by remember { mutableStateOf(false) }
+    val view = LocalView.current
     // Focus starts on what's playing (or the top of another category) once the categories close,
     // and again when the guide's programmes arrive: they replace the focused placeholder cell with
     // new cells, so focus would slip to a neighbour or nowhere. A focus change without a key (or
@@ -182,9 +186,12 @@ fun PlayerGuide(
         if (list.layoutInfo.visibleItemsInfo.none { it.index == intended } && list.layoutInfo.totalItemsCount > 0) {
             list.scrollToItem((intended - 2).coerceAtLeast(0))
         }
-        repeat(5) {
+        // The rows may compose late (slow storage, a busy TV) and a request that returns hasn't
+        // always landed: keep asking until the intended cell really holds the guide's focus, for
+        // about two seconds of frames.
+        repeat(125) {
+            if (entry.attached > 0 && runCatching { entry.requester.requestFocus() }.isSuccess && rowsFocused && view.hasFocus()) return@LaunchedEffect
             withFrameNanos { }
-            if (entry.attached > 0) runCatching { entry.requester.requestFocus() }
         }
         // The intended row never composed: take the nearest row that did.
         if (entry.attached == 0) {
@@ -244,7 +251,10 @@ fun PlayerGuide(
                                     }
                                     false
                                 }
-                                .onFocusChanged { if (!it.hasFocus && !open) restore++ },
+                                .onFocusChanged {
+                                    rowsFocused = it.hasFocus
+                                    if (!it.hasFocus && !open) restore++
+                                },
                             state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 12.dp),
                         ) {
                             itemsIndexed(channels, key = { _, c -> "${c.sourceId}/${c.streamId}" }) { i, c ->

@@ -70,6 +70,15 @@ class PlayerGuideEntryFocusTest {
     /** Room answers on its own threads, so the main looper needs real time between its turns for a query's result to land. */
     private fun idleReal(ms: Long) = repeat((ms / 25).toInt().coerceAtLeast(1)) { Thread.sleep(25); idle(32) }
 
+    /** Idles the looper in real time until [condition] holds, with a timeout. */
+    private fun waitUntil(timeout: Long = 5_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeout
+        while (!condition()) {
+            assertTrue("condition not met within ${timeout}ms", System.currentTimeMillis() < deadline)
+            idleReal(32)
+        }
+    }
+
     private lateinit var activity: ComponentActivity
     private lateinit var overlay: ComposeView
     private val picks = mutableListOf<Int>()
@@ -101,14 +110,16 @@ class PlayerGuideEntryFocusTest {
         open = true
         overlay.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         overlay.requestFocus()
-        idle(1_000)
+        // The guide's data and its entry focus arrive off the main thread, in real time.
+        waitUntil { overlay.hasFocus() }
+        idleReal(300)
     }
 
     /**
      * The guide data lands after the guide has opened and focused its placeholders, as it does on a TV. New channel
      * objects bring their guide ids with the programmes, so rememberProgrammes reads them only now.
      */
-    private fun loadProgrammes(withGuide: Set<Int>) {
+    private fun loadProgrammes(withGuide: Set<Int>, focused: String) {
         val start = System.currentTimeMillis() / SLOT * SLOT
         runBlocking {
             app.db.catalog().insertProgrammes(
@@ -116,7 +127,8 @@ class PlayerGuideEntryFocusTest {
             )
         }
         channels = base.mapIndexed { i, c -> if (i in withGuide) c.copy(epgId = "epg$i") else c }
-        idleReal(1_500)
+        // The new cells replace the focused placeholders off the main thread: wait for the row to take focus back.
+        waitUntil { focusedTexts().contains(focused) }
     }
 
     private fun press(code: Int) {
@@ -143,7 +155,7 @@ class PlayerGuideEntryFocusTest {
         openGuide(playing = 0)
         assertTrue("the guide has the remote's keys", overlay.hasFocus())
         assertTrue("the playing row's placeholder had focus before the guide data arrived", texts().isNotEmpty())
-        loadProgrammes((0 until 12).toSet())
+        loadProgrammes((0 until 12).toSet(), "Programme 0")
         assertTrue("focus stays on the playing row once its programmes load: focused=${focusedTexts()} all=${texts()}", focusedTexts().contains("Programme 0"))
         repeat(9) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
         assertTrue("Down moves one row at a time", focusedTexts().contains("Programme 9"))
@@ -158,7 +170,7 @@ class PlayerGuideEntryFocusTest {
     @Test
     fun theMidListChannelKeepsFocusWhenTheNextRowHasNoGuideData() {
         openGuide(playing = 7)
-        loadProgrammes((0 until 12).toSet() - 8)
+        loadProgrammes((0 until 12).toSet() - 8, "Programme 7")
         assertTrue("focus stays on the playing row once its programmes load: focused=${focusedTexts()} all=${texts()}", focusedTexts().contains("Programme 7"))
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertTrue("Down reaches the next channel, which has no guide data", focusedTexts().contains("No guide information"))
