@@ -23,6 +23,7 @@
 -keep class app.familytv.transfer.Transfer$Favourite { *; }
 -keep class app.familytv.transfer.Transfer$RustViewer { *; }
 -keep class app.familytv.transfer.Transfer$Screensaver { *; }
+-keep class app.familytv.transfer.Transfer$Progress { *; }
 -keep class app.familytv.usage.Usage$Event { *; }
 -keep class app.familytv.trailer.TmdbTitle { *; }
 -keep class app.familytv.ui.Featured$Lists { *; }

@@ -4,9 +4,13 @@ import app.familytv.FamilyTvApp
 import app.familytv.data.Kind
 import app.familytv.iptv.ServerSwitch
 import app.familytv.portal.Profile
+import app.familytv.user.ChannelSetup
 import app.familytv.user.FavouriteEntity
 import app.familytv.user.GlassPrefs
 import app.familytv.user.Pending
+import app.familytv.user.ProgressEntity
+import app.familytv.user.ProgressKey
+import app.familytv.user.Reminder
 import app.familytv.user.SaverSource
 import app.familytv.user.Viewer
 import app.familytv.user.Viewers
@@ -53,19 +57,36 @@ object Transfer {
         val dao = app.userDb.user()
         val fresh = local.favourites.orEmpty().mapNotNull { it.entity() }.filter { dao.favourite(it.kind, it.sourceId, it.itemId) == null }
         if (fresh.isNotEmpty()) dao.upsertFavourites(fresh)
-        app.viewers.restore(
+        val viewerIds = app.viewers.restore(
             local.viewers.orEmpty().mapNotNull { v ->
                 val name = v.name?.trim()?.take(Viewers.MAX_NAME)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                 Viewer(v.id?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(), name, v.kids) to v.favourites.orEmpty().mapNotNull { it.entity() }
             },
             local.currentViewer,
         )
+        applyProgress(app, local.progress.orEmpty())
+        local.channelLists.orEmpty().forEach { (viewer, setup) ->
+            val into = if (viewer == TV_SETUP) null else viewerIds[viewer] ?: return@forEach
+            app.channelLists.merge(into, setup)
+        }
+        local.reminders.orEmpty().filter { it.sourceId.isNotBlank() && it.streamId.isNotBlank() && it.start > 0 }
+            .forEach { r -> app.reminders.add(r.copy(viewer = if (r.viewer.isEmpty()) "" else viewerIds[r.viewer].orEmpty(), title = r.title.take(200), channel = r.channel.take(100))) }
         if (claimed.paired) return
         local.screensaver?.let { s ->
             s.minutes?.takeIf { it in GlassPrefs.SAVER_CHOICES }?.let(app.glassPrefs::setSaverMinutes)
             SaverSource.entries.firstOrNull { it != SaverSource.PHOTOS && it.name.equals(s.source, ignoreCase = true) }?.let(app.glassPrefs::setSaverSource)
         }
         local.servers?.let { ServerSwitch.restore(profile, it) }
+    }
+
+    /** Resume points and watched marks that [incoming] has newer than this TV's own, newest first, [MAX_PROGRESS] at most. */
+    private suspend fun applyProgress(app: FamilyTvApp, incoming: List<Progress>) {
+        if (incoming.isEmpty()) return
+        val dao = app.userDb.user()
+        val rows = incoming.mapNotNull { it.entity() }.sortedByDescending { it.updatedAt }.take(MAX_PROGRESS)
+        val have = rows.chunked(500).flatMap { dao.progressFor(it.map(ProgressEntity::key)) }.associateBy { it.key }
+        val fresh = rows.filter { r -> (have[r.key]?.updatedAt ?: -1) < r.updatedAt }
+        if (fresh.isNotEmpty()) dao.upsertProgressRows(fresh)
     }
 
     /** What the Rust app hands over (parity checklist, "Spec: One-button move from Rust"). Every field is optional. */
@@ -77,7 +98,34 @@ object Transfer {
         val screensaver: Screensaver? = null,
         /** Per source id, the place in its server list of the server the TV switched to. */
         val servers: Map<String, Int>? = null,
+        /** From Family TV+: where each movie and episode stopped, and what was watched. */
+        val progress: List<Progress>? = null,
+        /** From Family TV+: each viewer's hidden channels and groups, by their id here ([TV_SETUP] for the TV's own). */
+        val channelLists: Map<String, ChannelSetup>? = null,
+        /** From Family TV+: programme reminders still ahead. */
+        val reminders: List<Reminder>? = null,
     )
+
+    data class Progress(
+        val kind: String? = null, val sourceId: String? = null, val itemId: String? = null,
+        val season: Int = 0, val episode: Int = 0, val positionMs: Long = 0, val durationMs: Long = 0,
+        val percent: Float = 0f, val watched: Boolean = false, val updatedAt: Long = 0, val pendingHistory: Boolean = false,
+    ) {
+        fun entity(): ProgressEntity? {
+            val source = sourceId?.takeIf { it.isNotBlank() } ?: return null
+            val item = itemId?.takeIf { it.isNotBlank() } ?: return null
+            val k = kind ?: return null
+            val key = when (k) {
+                ProgressKey.MOVIE -> ProgressKey.movie(source, item)
+                ProgressKey.EPISODE -> ProgressKey.episode(source, item, season.coerceAtLeast(0), episode.coerceAtLeast(0))
+                else -> return null
+            }
+            return ProgressEntity(
+                key, k, source, item, season.coerceAtLeast(0), episode.coerceAtLeast(0), positionMs.coerceAtLeast(0), durationMs.coerceAtLeast(0),
+                percent.takeIf { it in 0f..100f } ?: 0f, watched, updatedAt.coerceAtLeast(0), pendingHistory,
+            )
+        }
+    }
 
     data class Favourite(val kind: String? = null, val sourceId: String? = null, val itemId: String? = null, val name: String? = null, val addedAt: Long? = null) {
         fun entity(): FavouriteEntity? {
@@ -93,5 +141,8 @@ object Transfer {
 
     data class Screensaver(val minutes: Int? = null, val source: String? = null)
 
+    /** The key of the TV's own channel lists in [Local.channelLists], for when nobody was picked. */
+    const val TV_SETUP = "tv"
+    private const val MAX_PROGRESS = 2000
     private val KINDS = setOf(Kind.LIVE, Kind.MOVIE, Kind.SERIES)
 }

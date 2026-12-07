@@ -54,16 +54,19 @@ class Viewers(private val prefs: SharedPreferences) {
      * Viewers brought over from the Rust app on this TV, with their favourites ([app.familytv.transfer.Transfer]), and
      * the one watching there. Merged in: a viewer this TV already has (the same id, or the same name) only gains the
      * favourites they lack, others are added while there's room, and the one watching here is kept if anyone is.
+     * Returns each brought-over viewer's id against the id they have on this TV, so their other settings can follow.
      */
-    fun restore(viewers: List<Pair<Viewer, List<FavouriteEntity>>>, current: String?) {
-        if (viewers.isEmpty()) return
+    fun restore(viewers: List<Pair<Viewer, List<FavouriteEntity>>>, current: String?): Map<String, String> {
+        if (viewers.isEmpty()) return emptyMap()
         val list = all().toMutableList()
         val favs = LinkedHashMap<String, List<FavouriteEntity>>()
+        val ids = LinkedHashMap<String, String>()
         var pick: String? = null
         for ((v, incoming) in viewers) {
             val into = list.firstOrNull { it.id == v.id || it.name.equals(v.name, ignoreCase = true) }
                 ?: v.takeIf { list.size < MAX }?.also { list += it }
                 ?: continue
+            ids[v.id] = into.id
             val have = favs[into.id] ?: favouritesOf(into)
             val add = incoming.filter { f -> have.none { it.kind == f.kind && it.sourceId == f.sourceId && it.itemId == f.itemId } }
             favs[into.id] = (have + add).take(MAX_FAVOURITES)
@@ -74,6 +77,7 @@ class Viewers(private val prefs: SharedPreferences) {
             favs.forEach { (id, f) -> putString(FAVS + id, gson.toJson(f)) }
             if (pick != null && current() == null) putString(CURRENT, pick)
         }
+        return ids
     }
 
     /** Removes [viewer] with their favourites and titles; when they were watching, nobody is picked. */

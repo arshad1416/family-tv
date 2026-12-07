@@ -63,12 +63,27 @@ describe("moving a TV from the Rust app to the Kotlin app", () => {
     expect((await claim(env, second.code)).status).toBe(404);
   });
 
-  it("only moves a paired TV running the Rust app", async () => {
+  it("only moves a paired TV running the Rust app or Family TV+", async () => {
     expect((await call(await setup("0.2.92"), "rust-token", "/api/device/transfer-start")).status).toBe(409);
+    expect((await call(await setup("0.2.101"), "rust-token", "/api/device/transfer-start")).status).toBe(409);
     const env = await setup();
     await env.DB.prepare("UPDATE devices SET profile_id = NULL").run();
     expect((await call(env, "rust-token", "/api/device/transfer-start")).status).toBe(409);
     expect((await call(env, "nobody", "/api/device/transfer-start")).status).toBe(401);
+  });
+
+  it("moves a TV from Family TV+ with its progress, channel lists and reminders", async () => {
+    const env = await setup("0.2.101+");
+    const local = {
+      v: 1,
+      progress: [{ kind: "movie", sourceId: "s1", itemId: "5", positionMs: 90, updatedAt: 3 }],
+      channelLists: { v1: { hidden: [{ sourceId: "s1", streamId: "9", name: "Ads" }], groups: [] } },
+      reminders: [{ sourceId: "s1", streamId: "20", title: "Match", start: 5, stop: 6, viewer: "v1" }],
+    };
+    const { code } = await start(env, local);
+    const got = await (await claim(env, code)).json<{ deviceId: string; local: unknown }>();
+    expect(got.deviceId).toBe("abc1");
+    expect(got.local).toEqual(local);
   });
 
   it("drops the Kotlin install's own unpaired registration when it claims", async () => {

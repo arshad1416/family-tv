@@ -68,6 +68,24 @@ object ChannelSetupRules {
     fun removeFromGroup(setup: ChannelSetup, id: String, ch: ListedChannel): ChannelSetup = setup.copy(
         groups = setup.groups.map { g -> if (g.id == id) g.copy(channels = g.channels.filterNot { it.key == ch.key }) else g },
     )
+
+    /**
+     * [have] plus what [incoming] adds, for a setup brought from another app: its hidden channels, and its groups (into the
+     * group of the same id or name when there is one) with their channels, all within the same limits as editing by hand.
+     */
+    fun merge(have: ChannelSetup, incoming: ChannelSetup): ChannelSetup {
+        fun ListedChannel.clean() = takeIf { sourceId.isNotBlank() && streamId.isNotBlank() }?.copy(name = name.take(100))
+        var setup = have
+        incoming.hidden.mapNotNull { it.clean() }.forEach { setup = hide(setup, it) }
+        for (g in incoming.groups) {
+            val name = cleanName(g.name)
+            val target = setup.groups.firstOrNull { it.id == g.id } ?: setup.groups.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                ?: createGroup(setup, name, g.id.ifBlank { UUID.randomUUID().toString() }).also { setup = it }.groups.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                ?: continue
+            g.channels.mapNotNull { it.clean() }.forEach { setup = addToGroup(setup, target.id, it) }
+        }
+        return setup
+    }
 }
 
 /**
@@ -105,6 +123,16 @@ class ChannelLists(
     /** [channels] without the hidden ones, for code that reads lists off the main thread. */
     fun <T> visible(channels: List<T>, source: (T) -> String, stream: (T) -> String, keep: String? = null): List<T> =
         ChannelSetupRules.visible(setup(), channels, source, stream, keep)
+
+    /** Adds what another app set up for [viewerId] (null: the TV's own, when nobody is picked); a viewer's own choices stay. */
+    fun merge(viewerId: String?, incoming: ChannelSetup) {
+        val k = SETUP + (viewerId ?: "tv")
+        val now = read(k)
+        val next = ChannelSetupRules.merge(now, incoming)
+        if (next == now) return
+        prefs.edit().putString(k, gson.toJson(next)).apply()
+        _changes.value++
+    }
 
     /** A viewer's setup, for sharing it with the profile's other TVs. */
     fun setupOf(viewerId: String): ChannelSetup = read(SETUP + viewerId)

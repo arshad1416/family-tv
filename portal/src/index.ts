@@ -212,14 +212,20 @@ const TRANSFER_LOCAL_MAX = 128 * 1024;
 const TRANSFER_FAILURE_WINDOW_MS = 10 * 60 * 1000;
 const TRANSFER_FAILURE_MAX = 10;
 
+/** The Rust app (0.1.x) and Family TV+ (a version ending in "+", such as 0.2.101+) are the apps that hand a TV to Family TV. */
+function movesATv(appVersion: string | null) {
+  const v = appVersion ?? "";
+  return v.startsWith("0.1.") || v.endsWith("+");
+}
+
 /**
- * The Rust app on a paired TV asks to hand the TV over: a one-time code for the Kotlin app on the
+ * The Rust app, or Family TV+, on a paired TV asks to hand the TV over: a one-time code for the Kotlin app on the
  * same TV, and the Rust app's own settings ({local}) for it to pick up. Never logs the code.
  */
 async function transferStart(req: Request, env: Env) {
   const d = await requireDevice(req, env);
   if (!d.profile_id) throw new HttpError(409, "this TV isn't paired");
-  if (!(d.app_version ?? "").startsWith("0.1.")) throw new HttpError(409, "only the Rust app moves a TV");
+  if (!movesATv(d.app_version)) throw new HttpError(409, "only the Rust app or Family TV+ moves a TV");
   const b = await body<{ local?: unknown }>(req);
   let localEnc: string | null = null;
   if (b.local !== undefined && b.local !== null) {
