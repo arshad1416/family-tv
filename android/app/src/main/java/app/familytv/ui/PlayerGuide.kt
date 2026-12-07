@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,7 +73,8 @@ val CategoryEntity.listKey: ListKey get() = sourceId to categoryId
 
 /**
  * The guide's category list beside the grid. [shown] is the category whose channels the grid
- * shows; picking another calls [onPick], and focus leaving the list calls [onLeave].
+ * shows; picking another calls [onPick], and focus leaving the list calls [onLeave]. [key] is the
+ * shown list's key, known from the first frame even while the categories are still loading.
  */
 class GuideCategories(
     val all: List<CategoryEntity>,
@@ -80,6 +82,7 @@ class GuideCategories(
     val open: Boolean,
     val onPick: (CategoryEntity) -> Unit,
     val onLeave: () -> Unit,
+    val key: ListKey? = shown?.listKey,
 )
 
 /**
@@ -125,7 +128,7 @@ fun LiveGuide(
         mode, list, if (isPlaying) playing else -1, favKeys,
         onPick = { onPick(shownKey, list, it) },
         onWindow = onWindow,
-        categories = GuideCategories(cats, shown, categoriesOpen, onPick = { shownKey = it.listKey; onCategoriesOpen(false) }, onLeave = { onCategoriesOpen(false) }),
+        categories = GuideCategories(cats, shown, categoriesOpen, onPick = { shownKey = it.listKey; onCategoriesOpen(false) }, onLeave = { onCategoriesOpen(false) }, key = shownKey),
     )
 }
 
@@ -153,15 +156,19 @@ fun PlayerGuide(
     val focus = remember { mutableStateOf<GuideFocus?>(null) }
     val scroll = rememberScrollState()
     val entryRow = if (playing in channels.indices) playing else 0
-    val listKey = categories?.shown?.listKey
+    // Not the shown category's key: the categories load a frame or two after the guide opens, and
+    // a key that changed then rebuilt the list under its focus, leaving no view focused at all.
+    val listKey = categories?.key
     val entry = remember { PageEntry() }
     var window by remember { mutableStateOf<Rect?>(null) }
     val open = categories?.open == true
     // Focus starts on what's playing (or the top of another category) once the categories close;
     // its row is composed on the first layout pass after the channels load, so try for a few frames.
+    // A request that doesn't throw hasn't always landed, so it counts once the guide's view has focus.
+    val view = LocalView.current
     LaunchedEffect(listKey, open, channels.isNotEmpty()) {
         if (open || channels.isEmpty()) return@LaunchedEffect
-        repeat(5) { withFrameNanos { }; if (entry.attached > 0 && runCatching { entry.requester.requestFocus() }.isSuccess) return@LaunchedEffect }
+        repeat(5) { withFrameNanos { }; if (entry.attached > 0 && runCatching { entry.requester.requestFocus() }.isSuccess && view.hasFocus()) return@LaunchedEffect }
     }
     // Turning solid as the video shrinks reads as one move; the activity animates the video over the same time.
     val backdrop by animateColorAsState(if (mode == GuideMode.Picture) Color(0xFF0B0F18) else Tv.Scrim.copy(alpha = 217 / 255f), tween(PlayerController.VIDEO_MOVE_MS.toInt()), label = "backdrop")
