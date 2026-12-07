@@ -38,8 +38,14 @@ object SharedStateRules {
 
     fun hash(value: JsonElement): Int = value.toString().hashCode()
 
-    /** A pulled change replaces this TV's copy only when it is later; a tie keeps this TV's. */
-    fun wins(meta: Meta?, remoteUpdatedAt: Long): Boolean = meta == null || remoteUpdatedAt > meta.updatedAt
+    /**
+     * A pulled change replaces this TV's copy only when it is later. At the same time, a pull that can say what it holds
+     * ([remoteHash], null for a deletion) wins when it differs from this TV's copy: the portal keeps the first of two
+     * changes at one instant, so the other TV has to take it or the two stay apart.
+     */
+    fun wins(meta: Meta?, remoteUpdatedAt: Long, remoteDeleted: Boolean = false, remoteHash: Int? = null): Boolean =
+        meta == null || remoteUpdatedAt > meta.updatedAt ||
+            (remoteUpdatedAt == meta.updatedAt && (remoteDeleted != meta.deleted || (!remoteDeleted && remoteHash != null && remoteHash != meta.hash)))
 
     /**
      * What to push: each local document that is new or changed since it was last synced (stamped [now]), and a deletion

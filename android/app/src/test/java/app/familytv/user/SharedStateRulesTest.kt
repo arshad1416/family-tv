@@ -15,6 +15,16 @@ class SharedStateRulesTest {
     private fun entry(key: String, value: String?, at: Long, deleted: Boolean = false) = SharedStateEntry(key, value?.let(::json), deleted, at)
 
     @Test
+    fun aTieTakesThePortalsCopyWhenItDiffersSoTwoTvsDoNotStayApart() {
+        val meta = Meta(updatedAt = 5, hash = 7)
+        assertFalse(SharedStateRules.wins(meta, 5, remoteDeleted = false, remoteHash = 7))
+        assertTrue(SharedStateRules.wins(meta, 5, remoteDeleted = false, remoteHash = 8))
+        assertTrue(SharedStateRules.wins(meta, 5, remoteDeleted = true))
+        assertFalse(SharedStateRules.wins(Meta(updatedAt = 5, deleted = true), 5, remoteDeleted = true))
+        assertFalse(SharedStateRules.wins(meta, 4, remoteDeleted = false, remoteHash = 8))
+    }
+
+    @Test
     fun theLaterChangeWinsAndATieKeepsThisTv() {
         assertTrue(SharedStateRules.wins(null, 1))
         assertTrue(SharedStateRules.wins(Meta(updatedAt = 5), 6))
