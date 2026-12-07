@@ -111,9 +111,11 @@ class RecordingEngineTest {
 
     @Test
     fun abortsWhenTheEstimateWillNotFit() {
-        val eng = RecordingEngine(OkHttpClient(), free = { 3 * GB }, probeMs = 0, retryMs = 5, checkMs = 10)
-        // The probe runs on the first chunk: 50 KB at once over a 100 hour recording is far more than 1 GB.
-        val result = eng.run(url(), File(dir, "g.ts"), System.currentTimeMillis() + 100 * 3_600_000L)
+        // A clock that moves 50 ms a look, so the first chunk's 50 KB counts as a rate: over 100 hours that is far more than 1 GB.
+        var ticks = 0L
+        val base = System.currentTimeMillis()
+        val eng = RecordingEngine(OkHttpClient(), free = { 3 * GB }, clock = { ticks += 50; base + ticks }, probeMs = 0, retryMs = 5, checkMs = 10)
+        val result = eng.run(url(), File(dir, "g.ts"), base + 100 * 3_600_000L)
         assertTrue(result.abort)
         assertTrue(result.note!!.startsWith("Not enough space. About"))
     }

@@ -40,7 +40,7 @@ class RecordingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val id = intent?.getStringExtra(EXTRA_ID)
         when (intent?.action) {
-            ACTION_STOP -> engine?.cancel()
+            ACTION_STOP -> if (engine != null) engine?.cancel() else if (job?.isActive != true) stopSelf()
             else -> {
                 val rec = id?.let { applicationContext.app.recordings.get(it) }
                 // Every start call must go foreground, or Android stops the service with an error.
@@ -150,7 +150,7 @@ class RecordingService : Service() {
 
         /** Ends the running recording, keeping what was written. */
         fun stop(ctx: Context) {
-            ctx.startService(Intent(ctx, RecordingService::class.java).setAction(ACTION_STOP))
+            runCatching { ctx.startService(Intent(ctx, RecordingService::class.java).setAction(ACTION_STOP)) }
         }
     }
 }
