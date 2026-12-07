@@ -141,6 +141,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.trakt.refreshState()
         app.trakt.sync.soon(0)
         app.sharedProgress.soon(0)
+        app.sharedState.soon(0)
         // Recount the episodes waiting on favourite shows once Trakt's watched marks have had a moment.
         app.scope.launch { delay(60_000); runCatching { app.newEpisodes.checkIfDue(profile) } }
         // TMDB's most-voted lists for the search order, weekly, well clear of the start; the fade timing waits it out.
@@ -168,6 +169,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.commands.runAll(heldCommands + hb.commands.orEmpty(), s.config.profile)
                 heldCommands = emptyList()
                 app.sharedProgress.onSeq(hb.progressSeq)
+                app.sharedState.onSeq(hb.stateSeq)
                 offerUpdate(hb.latestApp)
                 Usage.send(app.portal)
                 s.config.profile?.let { ServerSwitch.retryFirst(it, app.db) }

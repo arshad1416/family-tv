@@ -91,6 +91,9 @@ class Reminders(private val prefs: SharedPreferences, private val clock: () -> L
 
     fun cancel(id: String) = write(ReminderRules.cancel(all(), id))
 
+    /** Sets the list to what another TV in the profile has. */
+    fun replaceAll(items: List<Reminder>) = write(ReminderRules.live(items.distinctBy { it.id }.take(ReminderRules.MAX), clock()))
+
     /** Marks [id] as spoken up for (a banner or a notification) and says whether this is the first time. */
     @Synchronized
     fun claim(id: String): Boolean {

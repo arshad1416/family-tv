@@ -59,7 +59,7 @@ internal fun openProgramme(ctx: Context, menus: ItemMenus, hit: ProgrammeHit) {
     val watch = { playLive(ctx, ch.sourceId, ch.categoryId, 0, ch.streamId) }
     if (hit.live(System.currentTimeMillis())) return watch()
     val p = hit.programme
-    menus.open = ItemMenu(p.title, listOf("Go to channel" to watch, reminderAction(ctx, ch, p.epgId, p.title, p.start, p.stop)))
+    menus.open = ItemMenu(p.title, listOf("Go to channel" to watch, reminderAction(ctx, ch, p.epgId, p.title, p.start, p.stop)) + recordActions(ctx, ch, p.title, p.start, p.stop))
 }
 
 /** "Today 8:00 PM", "Tomorrow 9:30 PM" or "Fri 7:00 PM" for [start]. */

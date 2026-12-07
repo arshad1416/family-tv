@@ -116,6 +116,15 @@ class GlassPrefs(app: FamilyTvApp) {
         _saverSource.value = s
     }
 
+    private val _autoNext = MutableStateFlow(prefs.getBoolean(AUTO_NEXT, true))
+    /** Whether an episode's end leads into the next one by itself (after the player's countdown). */
+    val autoNext: StateFlow<Boolean> = _autoNext
+
+    fun setAutoNext(on: Boolean) {
+        prefs.edit().putBoolean(AUTO_NEXT, on).apply()
+        _autoNext.value = on
+    }
+
     private val _guideSort = MutableStateFlow(prefs.getString(GUIDE_SORT, null)?.let { n -> GuideSort.entries.firstOrNull { it.name == n } } ?: GuideSort.NUMBER)
     /** The TV guide's channel order, as last picked on this TV. */
     val guideSort: StateFlow<GuideSort> = _guideSort
@@ -157,6 +166,7 @@ class GlassPrefs(app: FamilyTvApp) {
         private const val SAVER_MINUTES = "saver_minutes"
         private const val SAVER_SOURCE = "saver_source"
         private const val GUIDE_SORT = "guide_sort"
+        private const val AUTO_NEXT = "auto_next"
         private const val SEP = "\u001f"
         private const val ROW = "\u001e"
     }
