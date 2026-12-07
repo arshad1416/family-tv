@@ -492,10 +492,10 @@ private fun HeroHeader(hero: MutableState<Hero?>) {
 fun Shelf(title: String, onViewAll: (() -> Unit)? = null, content: LazyListScope.() -> Unit) {
     Column {
         if (onViewAll == null) {
-            Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = FOCUS_ROOM))
+            Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, fontFamily = HeadingFont, modifier = Modifier.padding(start = FOCUS_ROOM))
         } else {
             Row(Modifier.fillMaxWidth().padding(start = FOCUS_ROOM), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, fontFamily = HeadingFont, modifier = Modifier.weight(1f))
                 FocusBox(onClick = onViewAll, color = Color.Transparent, modifier = Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) { focused ->
                     Text("View all", fontSize = 15.sp, color = if (focused) Tv.Text else Tv.Accent, modifier = Modifier.padding(horizontal = 12.dp))
                 }

@@ -59,6 +59,7 @@ import app.familytv.portal.Profile
 import app.familytv.start.OpenOnStart
 import app.familytv.sync.PlaybackStatus
 import app.familytv.usage.Usage
+import app.familytv.user.Design
 import app.familytv.user.GlassPrefs
 import app.familytv.user.SaverSource
 import app.familytv.user.Viewers
@@ -80,6 +81,7 @@ fun SettingsScreen(vm: MainViewModel, config: DeviceConfig) {
             // Short sections; on a TV in two columns of about the same length, on phones and tablets in one.
             val left: @Composable () -> Unit = {
                 Section("Viewing") {
+                    DesignPanel()
                     StreamQualityPanel()
                     NextEpisodePanel()
                     UpcomingRemindersPanel()
@@ -214,6 +216,20 @@ private fun qualityWord(kind: String) = when (kind) {
     Kind.LIVE -> Usage.Word.STREAM_QUALITY_LIVE
     Kind.MOVIE -> Usage.Word.STREAM_QUALITY_MOVIES
     else -> Usage.Word.STREAM_QUALITY_SERIES
+}
+
+/** Settings > Viewing: the look. Classic is what the app has always had; Lantern is the warm dark one. Applies at once. */
+@Composable
+private fun DesignPanel() {
+    val prefs = LocalContext.current.app.glassPrefs
+    val design by prefs.design.collectAsState()
+    Panel {
+        Text("Design", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Lantern is a warm, dark look with amber highlights. Nothing else changes, and you can switch back at any time.", fontSize = 14.sp, color = Tv.Muted)
+        Design.entries.forEach { d ->
+            TvButton((if (d == design) "✓  " else "") + d.label, { prefs.setDesign(d); Usage.log(Usage.Action.SETTING_CHANGE, Usage.Word.OTHER) }, entryPoint(d == design))
+        }
+    }
 }
 
 /** Paid add-ons for this TV's profile and where each stands; they're bought on the portal. Hidden when there are none. */

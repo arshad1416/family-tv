@@ -144,7 +144,10 @@ class MainActivity : ComponentActivity() {
                                         LaunchedEffect(Unit) { runCatching { retry.requestFocus() } }
                                     }
                                 }
-                                is Screen.Ready -> HomeScreen(vm, s.config)
+                                is Screen.Ready -> {
+                                    HomeScreen(vm, s.config)
+                                    if (splash == null) LanternOfferCard()
+                                }
                             }
                         }
                     }

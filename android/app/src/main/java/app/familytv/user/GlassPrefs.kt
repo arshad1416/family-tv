@@ -39,6 +39,13 @@ enum class GuideSort(val label: String) {
 class GlassPrefs(app: FamilyTvApp) {
     private val prefs = app.getSharedPreferences("glass", Context.MODE_PRIVATE)
 
+    private val designPrefs = DesignPrefs(prefs)
+    /** Classic (the default) or Lantern; changes apply at once. */
+    val design: StateFlow<Design> get() = designPrefs.design
+    val lanternAsked: StateFlow<Boolean> get() = designPrefs.lanternAsked
+    fun setDesign(d: Design) = designPrefs.setDesign(d)
+    fun declineLantern() = designPrefs.declineLantern()
+
     private val _appearance = MutableStateFlow(prefs.getString(APPEARANCE, null)?.let { n -> Appearance.entries.firstOrNull { it.name == n } } ?: Appearance.AUTO)
     val appearance: StateFlow<Appearance> = _appearance
 

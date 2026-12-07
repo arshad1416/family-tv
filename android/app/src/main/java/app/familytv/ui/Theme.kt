@@ -42,31 +42,62 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.ProvideTextStyle
 import androidx.tv.material3.Text
 import androidx.tv.material3.darkColorScheme
+import app.familytv.R
 import app.familytv.usage.Usage
+import app.familytv.user.Design
 
-/** Dark navy palette with one strong blue for focus. */
+/**
+ * The app's colours. Classic is the dark navy palette with one strong blue for focus; Lantern is warm near-black with
+ * amber. They are read live from [design], a snapshot state, so choosing a look in Settings repaints at once with no
+ * restart and every screen follows, glass or not.
+ */
 object Tv {
-    val Bg = Color(0xFF060A14)
-    val Panel = Color(0xFF0D1626)
-    val Raised = Color(0xFF16223A)
-    val Line = Color(0xFF233250)
-    val Accent = Color(0xFF1F6BFF)
-    val AccentSoft = Color(0x401F6BFF)
-    val Text = Color.White
-    val Muted = Color(0xFF93A0B8)
+    /** The look in use; set from the saved choice (see FamilyTvApp). */
+    var design by mutableStateOf(Design.CLASSIC)
+    val lantern: Boolean get() = design == Design.LANTERN
+
+    val Bg: Color get() = if (lantern) Color(0xFF12100E) else Color(0xFF060A14)
+    val Panel: Color get() = if (lantern) Color(0xFF1C1916) else Color(0xFF0D1626)
+    val Raised: Color get() = if (lantern) Color(0xFF27221C) else Color(0xFF16223A)
+    val Line: Color get() = if (lantern) Color(0xFF3A342C) else Color(0xFF233250)
+    val Accent: Color get() = if (lantern) Color(0xFFFFB547) else Color(0xFF1F6BFF)
+    val AccentSoft: Color get() = if (lantern) Color(0x40FFB547) else Color(0x401F6BFF)
+    val Text: Color get() = if (lantern) Color(0xFFF4EFE7) else Color.White
+    val Muted: Color get() = if (lantern) Color(0xFFB0A79A) else Color(0xFF93A0B8)
     val Good = Color(0xFF4ADE80)
     val Warn = Color(0xFFFBBF24)
     val Bad = Color(0xFFF87171)
     val Shape = RoundedCornerShape(10.dp)
 }
+
+/** Lantern's type: Bricolage Grotesque for headings and Inter for body (both OFL, licences in assets/licences). Classic keeps the system font. */
+object LanternType {
+    @OptIn(ExperimentalTextApi::class)
+    private fun inter(weight: FontWeight) = Font(R.font.inter, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+
+    @OptIn(ExperimentalTextApi::class)
+    private fun bricolage(weight: FontWeight) = Font(R.font.bricolage_grotesque, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+
+    val Body = FontFamily(inter(FontWeight.Normal), inter(FontWeight.Medium), inter(FontWeight.SemiBold), inter(FontWeight.Bold))
+    val Heading = FontFamily(bricolage(FontWeight.Medium), bricolage(FontWeight.SemiBold), bricolage(FontWeight.Bold), bricolage(FontWeight.ExtraBold))
+}
+
+/** The font for headings in the look in use: Bricolage in Lantern, the default otherwise. */
+val HeadingFont: FontFamily get() = if (Tv.lantern) LanternType.Heading else FontFamily.Default
 
 /** Secondary text: [Tv.Muted], or the glass look's own dim text on the TV's glass pages (dark in the light look). */
 val MutedText: Color @Composable @ReadOnlyComposable get() = if (LocalGlass.current) Glass.Dim else Tv.Muted
@@ -81,7 +112,12 @@ fun FamilyTvTheme(content: @Composable () -> Unit) {
             surfaceVariant = Tv.Panel, onSurfaceVariant = Tv.Muted,
             inverseSurface = Tv.Accent, inverseOnSurface = Tv.Text,
         ),
-    ) { CompositionLocalProvider(LocalContentColor provides Tv.Text, content = content) }
+    ) {
+        CompositionLocalProvider(LocalContentColor provides Tv.Text) {
+            // Lantern's body font for every Text that doesn't pick its own.
+            if (Tv.lantern) ProvideTextStyle(TextStyle(fontFamily = LanternType.Body), content) else content()
+        }
+    }
 }
 
 /**
@@ -117,19 +153,21 @@ fun FocusBox(
     val me = remember { FocusRequester() }
     val glass = LocalGlass.current
     // Glass rows and pills take the raised glass bubble ([bubbleFace]) on focus, not a white ring.
-    val bubble = glass && lift == Lift.Glow
+    // Lantern rings focus in amber instead (the palette's ring), keeping the scale and lift.
+    val bubble = glass && lift == Lift.Glow && !Tv.lantern
     val still = LocalReducedMotion.current
     val bg = when {
         bubble -> Glass.fill(color, focused = false, selected = false)
         glass -> Glass.fill(color, focused && !outline, selected)
-        focused && !outline -> Tv.Accent
+        // Amber with cream text would not read: Lantern fills a focused box like a raised one and rings it in amber.
+        focused && !outline -> if (Tv.lantern) Tv.Raised else Tv.Accent
         selected -> Tv.Raised
         else -> color
     }
     val ring = when {
         !focused || bubble || !ring -> null
         glass -> Glass.Ring
-        outline -> Tv.Accent
+        outline || Tv.lantern -> Tv.Accent
         else -> null
     }
     // Glass only: a shadow (and the bubble) or a shadow and a slight tilt (posters) while focused. Transforms and
@@ -256,7 +294,7 @@ fun TvButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, e
 @Composable
 fun PageTitle(text: String, bottom: Dp = 14.dp) {
     // The TV's glass top bar already shows it too.
-    if (!LocalFormFactor.current.touch && !LocalGlass.current) Text(text, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = bottom))
+    if (!LocalFormFactor.current.touch && !LocalGlass.current) Text(text, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = HeadingFont, modifier = Modifier.padding(bottom = bottom))
 }
 
 /** Thin programme progress bar. */

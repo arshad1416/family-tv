@@ -29,6 +29,7 @@ import app.familytv.trakt.Trakt
 import app.familytv.usage.Usage
 import app.familytv.user.ChannelLists
 import app.familytv.user.Favourites
+import app.familytv.ui.Tv
 import app.familytv.user.GlassPrefs
 import app.familytv.user.LastChannels
 import app.familytv.recording.RecordingAlarms
@@ -121,6 +122,9 @@ class FamilyTvApp : Application(), ImageLoaderFactory {
         })
         // Reminders survive a restart of the app: aim the alarm again.
         scope.launch { ReminderAlarms.arm(this@FamilyTvApp) }
+        // The look (Classic or Lantern): read now so the first frame is right, then followed so a Settings switch applies at once.
+        Tv.design = glassPrefs.design.value
+        scope.launch { glassPrefs.design.collect { Tv.design = it } }
         // A recording left running by a closed process is over; scheduled ones are aimed again.
         scope.launch { recordings.settleInterrupted(); RecordingAlarms.arm(this@FamilyTvApp) }
         sharedState.watch()

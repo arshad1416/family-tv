@@ -237,7 +237,7 @@ internal fun GlassHome(vm: MainViewModel, config: DeviceConfig) {
     // here rather than counted by [GlassDarkPage], whose count lands a frame late: opening it flashed the bar light for a
     // frame, and Back left it dark for one (round 14).
     val t = if (onPage.second || darkPages.intValue > 0) 0f else if (profile.kidsOnly) 1f else lightness
-    val palette = remember(t) { GlassPalette.lerp(GlassPalette.Dark, GlassPalette.Light, t) }
+    val palette = remember(t, Tv.design) { if (Tv.lantern) GlassPalette.Lantern else GlassPalette.lerp(GlassPalette.Dark, GlassPalette.Light, t) }
     val pageKey = if (settings) "settings" else tab.name
     val fade = remember { Animatable(1f) }
     val rise = with(LocalDensity.current) { 10.dp.toPx() }
