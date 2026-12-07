@@ -1,5 +1,6 @@
 package app.familytv.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -60,10 +61,14 @@ internal fun LanternLiveBrowser(profile: Profile) {
     // Down from a category goes to the chosen country: by position it skipped the country row for the channel list.
     val toCountry = remember { PageEntry() }
     val intoList = rememberGoToChannels(toChannels, b.c, b.channels, b.loading)
+    val entry = LocalPageEntry.current
+    var inChannels by remember { mutableStateOf(false) }
+    // Back in the list steps out one level, to the picked country, rather than all the way to the rail.
+    BackHandler(enabled = inChannels) { toCountry.focus() }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.gx)) {
             LazyRow(
-                Modifier.weight(1f).focusRestorer().onFocusChanged { if (!it.hasFocus) hoverGenre.value = null },
+                Modifier.weight(1f).focusRestorer { entry.orNearest }.onFocusChanged { if (!it.hasFocus) hoverGenre.value = null },
                 horizontalArrangement = Arrangement.spacedBy(12.gx), contentPadding = PaddingValues(horizontal = 6.gx, vertical = 6.gx),
             ) {
                 items(b.genres, key = { it }) { x ->
@@ -76,7 +81,7 @@ internal fun LanternLiveBrowser(profile: Profile) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.gx)) {
             LanternEyebrow("Country", color = Glass.Dim)
             LazyRow(
-                Modifier.weight(1f).focusRestorer().onFocusChanged { if (!it.hasFocus) hoverCountry.value = null },
+                Modifier.weight(1f).focusRestorer { toCountry.orNearest }.onFocusChanged { if (!it.hasFocus) hoverCountry.value = null },
                 horizontalArrangement = Arrangement.spacedBy(12.gx), contentPadding = PaddingValues(horizontal = 6.gx, vertical = 6.gx),
             ) {
                 items(b.countries, key = { it }) { x ->
@@ -88,8 +93,8 @@ internal fun LanternLiveBrowser(profile: Profile) {
             }
         }
         ChannelBrowser(
-            b.channels, b.favKeys, Modifier.weight(1f).fillMaxWidth(), side = false, header = null, loading = b.loading,
-            arrival = toChannels, backTo = profile, inGroup = b.group,
+            b.channels, b.favKeys, Modifier.weight(1f).fillMaxWidth().onFocusChanged { inChannels = it.hasFocus }, side = false, header = null, loading = b.loading,
+            arrival = toChannels, upTo = toCountry, backTo = profile, inGroup = b.group,
         )
     }
 }

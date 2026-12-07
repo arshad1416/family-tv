@@ -1,5 +1,7 @@
 package app.familytv.ui
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -55,6 +57,7 @@ class LanternLiveFocusTest {
 
     private val channelNames = listOf("BBC News", "Sky News", "NHL Network", "TSN", "CBC News", "CTV News", "CNN", "Fox News")
     private val rail = setOf("Home", "Live TV", "Sports", "Movies", "TV Shows", "Guide", "Settings")
+    private var back: OnBackPressedDispatcher? = null
 
     @Before
     fun catalog() = runBlocking {
@@ -84,7 +87,10 @@ class LanternLiveFocusTest {
     /** Lantern's home moved on to the rail's [dest], waiting for [ready] on its page. */
     private fun open(dest: String, ready: String) {
         Tv.design = Design.LANTERN
-        rule.setContent { HomeScreen(MainViewModel(app), DeviceConfig(paired = true, profile = Profile())) }
+        rule.setContent {
+            back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            HomeScreen(MainViewModel(app), DeviceConfig(paired = true, profile = Profile()))
+        }
         val m = hasText(dest) and hasClickAction()
         rule.waitUntilAtLeastOneExists(m, 20_000)
         // The rail's item, not a chip or row of the same name.
@@ -154,6 +160,47 @@ class LanternLiveFocusTest {
         press(Key.DirectionUp)
         press(Key.DirectionUp)
         rule.waitUntilAtLeastOneExists(isFocused() and hasText("UK"), 10_000)
+    }
+
+    @Test
+    fun upFromTheChannelListReturnsToThePickedCountry() {
+        open("Live TV", "NHL Network")
+        focusChip("News")
+        press(Key.DirectionDown)
+        rule.waitUntilAtLeastOneExists(isFocused() and hasText("Canada"), 10_000)
+        toCountry("UK")
+        rule.waitUntilAtLeastOneExists(hasText("BBC News", substring = true), 10_000)
+        press(Key.DirectionDown)
+        stillOn("BBC News")
+        // On down the list, then back up until focus leaves it.
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        var steps = 0
+        while (onRow() && steps++ < 8) {
+            press(Key.DirectionUp)
+            settle(200)
+        }
+        // It returns to the picked country, not the nearest chip: resting on that would re-pick it.
+        stillOn("UK")
+        rule.waitUntilAtLeastOneExists(hasText("BBC News", substring = true), 10_000)
+    }
+
+    @Test
+    fun backFromTheListGoesToThePickedCountryThenTheRail() {
+        open("Live TV", "NHL Network")
+        focusChip("News")
+        press(Key.DirectionDown)
+        rule.waitUntilAtLeastOneExists(isFocused() and hasText("Canada"), 10_000)
+        toCountry("UK")
+        rule.waitUntilAtLeastOneExists(hasText("BBC News", substring = true), 10_000)
+        press(Key.DirectionDown)
+        stillOn("BBC News")
+        // Back in the list steps out one level, to the picked country.
+        rule.runOnUiThread { back!!.onBackPressed() }
+        stillOn("UK")
+        // Back on a chip keeps today's behaviour: the shell sends focus to the rail's Live TV item.
+        rule.runOnUiThread { back!!.onBackPressed() }
+        rule.waitUntilAtLeastOneExists(isFocused() and hasText("Live TV"), 10_000)
     }
 
     @Test
