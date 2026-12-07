@@ -245,7 +245,7 @@ private fun OpenOnStartPanel(profile: Profile?) {
 
 /**
  * The TV home's screensaver: when it starts (or Off) and what it shows. Google Photos is listed but
- * waits on the portal's sign-in, so for now it only says so. TV home only, and kept on this TV.
+ * waits on the portal's sign-in, so for now it only says so. TV home only.
  */
 @Composable
 private fun ScreensaverPanel() {
@@ -292,7 +292,7 @@ private fun saverMinutesLabel(m: Int) = if (m == 0) "Off" else "$m minutes"
 /**
  * Who watches on this TV (backlog items 17 and 18): add someone by name, as a kids viewer when the
  * profile has a parental PIN, or remove them. While a kids viewer watches, changes need the PIN.
- * TV only, and kept on this TV.
+ * TV only; the viewers are the profile's, shared with its other TVs ([app.familytv.user.SharedState]).
  */
 @Composable
 private fun ViewersPanel(profile: Profile?) {
@@ -315,8 +315,9 @@ private fun ViewersPanel(profile: Profile?) {
     Panel {
         Text("Who's watching", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Add the people who watch on this TV, then pick one from the top bar. Each gets their own Continue watching, " +
-                "favourites and For you here. A kids viewer sees kids' categories only, and leaving needs the parental PIN. Kept on this TV only.",
+            "Add the people who watch, then pick one from the top bar. Each gets their own Continue watching, " +
+                "favourites, hidden channels and For you. A kids viewer sees kids' categories only, and leaving needs the parental PIN. " +
+                "The viewers and their lists are shared with the profile's other TVs; who is watching is picked on each TV.",
             fontSize = 14.sp, color = Tv.Muted,
         )
         when {

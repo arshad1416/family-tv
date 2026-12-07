@@ -10,6 +10,8 @@ import app.familytv.sync.TvLock
 import app.familytv.usage.Usage
 import app.familytv.user.SharedProgressPage
 import app.familytv.user.SharedProgressRow
+import app.familytv.user.SharedStateEntry
+import app.familytv.user.SharedStatePage
 import com.google.gson.Gson
 import com.google.gson.JsonElement
 import kotlinx.coroutines.Dispatchers
@@ -163,6 +165,14 @@ class PortalClient(context: Context, private val baseUrl: String = BuildConfig.P
     /** This TV's changed rows (up to 500); the portal keeps whichever change is later. */
     suspend fun progressPush(rows: List<SharedProgressRow>) {
         post("/api/device/progress", mapOf("rows" to rows), Map::class.java)
+    }
+
+    /** Viewers, favourites, hidden channels, groups and reminders other TVs in the profile changed after [since]. 404 from a portal without them. */
+    suspend fun statePull(since: Long): SharedStatePage = get("/api/device/state?since=$since", SharedStatePage::class.java)
+
+    /** This TV's changed documents (up to 50); the portal keeps whichever change is later. */
+    suspend fun statePush(entries: List<SharedStateEntry>) {
+        post("/api/device/state", mapOf("entries" to entries), Map::class.java)
     }
 
     /** Today's games in one league, for the live info bar's score line. 404 from a portal without them. */

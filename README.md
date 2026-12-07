@@ -41,10 +41,10 @@ passwords on a remote, and when a TV goes black the portal tells you why.
   screens and buttons get used (screen, action and a number or fixed word, e.g. time on a page or a
   search's result count) to `POST /api/device/usage`, never what's watched or searched. The portal
   keeps them 30 days in D1 `usage_events`; the allowed names are in `portal/src/usage.ts`.
-- **Viewers and the kids profile:** each TV keeps its own viewers, added and removed in Settings on
-  the TV (a name, and Kids for children). The TV's top bar then shows who's watching; OK picks
+- **Viewers and the kids profile:** a profile's viewers are shared by all its TVs (see *Shared state*
+  below), added and removed in Settings on a TV (a name, and Kids for children). The TV's top bar then shows who's watching; OK picks
   another. Each viewer gets their own Continue watching (what they played on this TV), favourites
-  (kept on the TV, not sent to Trakt) and a For you row (more from the categories they play most);
+  (shared across the profile's TVs, not sent to Trakt) and a For you row (more from the categories they play most);
   resume points and watched marks stay shared across the profile. A kids viewer sees kids'
   categories only (kids, cartoons, animation, family and the kids' studios), never adult ones, in the
   bright look with bigger posters (five across a grid, not seven), and moving to another viewer, or
@@ -73,7 +73,7 @@ passwords on a remote, and when a TV goes black the portal tells you why.
   Groups ("Dad's news", up to 20 of up to 300 channels) appear after *Favourites* in the Category column, in the
   order you made them; an empty one says *Hold OK on a channel to add it.* In Settings, *Channel groups* makes,
   renames and deletes groups, takes channels out of them and unhides channels. Each viewer has their own, kept
-  on this TV; a kids viewer sees the groups made for them but can't hide, unhide or group anything.
+  shared with the profile's other TVs; a kids viewer sees the groups made for them but can't hide, unhide or group anything.
 - **Search what's on:** the top bar's search on Live TV and Sports, and the Search page, also search the guide
   (now to a week ahead) by programme or episode title, matching like channel search (case, accents, "&" and
   "and", "spiderman" for Spider-Man). Results show the programme, its channel, the day and time, and *Live now*;
@@ -85,7 +85,7 @@ passwords on a remote, and when a TV goes black the portal tells you why.
   *Switch* and *Dismiss*; it hides itself after 30 seconds and never changes channel by itself (Left and Right move
   between the buttons, OK presses the lit one, Dismiss to begin with, Back dismisses). The line has one stream, so
   Switch stops what is playing. With the app closed, a notification opens the app on that channel instead. Settings,
-  *Upcoming reminders*, lists and cancels them. Up to 100, kept on this TV through restarts; the alarm is inexact
+  *Upcoming reminders*, lists and cancels them. Up to 100, kept through restarts and shared with the profile's other TVs; the alarm is inexact
   (no exact-alarm permission) and re-aimed after a restart or an update.
 - **Replay, pause and rewind live TV:** on a channel that keeps catch-up (Xtream `tv_archive`, or an M3U with
   `catchup` / `catchup-source`), hold OK on the programme on air in the guide for *Watch from the start*, or for
@@ -310,3 +310,25 @@ Adding a paid add-on (a feature the portal switches on per profile): see [ADDONS
 ## Not in v1
 Catch-up and recordings, multiple user profiles per TV, iOS/Apple TV, and an FFmpeg audio decoder for
 boxes without Dolby passthrough (most TV sticks handle AC3/E-AC3 themselves).
+
+## Shared state (viewers, favourites, channel setup, reminders)
+
+Every TV in a profile shares these through the portal, with or without Trakt. It works like the
+watched-marks sync (`/api/device/progress`): a TV pushes the documents it changed, pulls those
+changed since its last `seq`, and the later `updatedAt` wins, one whole document at a time. The
+heartbeat's `stateSeq` says when there is something to pull. The portal deploy and its migration
+(`portal/migrations/0013_profile_state.sql`) are the owner's step; until then the endpoints answer
+404 and TVs keep working on their own.
+
+- `GET /api/device/state?since=<seq>` returns `{profile, entries: [{key, value, deleted, updatedAt}], seq, more}`,
+  up to 200 entries, oldest change first. Authenticated like `/api/device/progress` (paired device token).
+- `POST /api/device/state` takes `{entries: [{key, value, deleted?, updatedAt}]}` (up to 50) and returns
+  `{ok, saved, skipped, rejected, seq}`. An entry is skipped if its key isn't allowed or its value is over 64 KB.
+  A new key past 200 live keys is `rejected`. `updatedAt` is the device's clock, capped 5 minutes ahead of the portal's.
+  A deletion (`deleted: true`) stays as a tombstone, so TVs that were off still hear of it.
+- Keys: `viewers` (list of `{id, name, kids}`), `reminders` (list of reminders), and per viewer
+  `v/<viewerId>/favourites` (list of favourites), `v/<viewerId>/channels` (`{hidden, groups}`) and
+  `v/<viewerId>/seen` (list of played progress keys). Who is watching on a TV is not shared.
+- A viewer removed on one TV disappears from the others, with their three documents. A TV meeting
+  a key for the first time joins its own lists with the profile's instead of replacing them.
+- Rules, with tests, are in `SharedStateRules.kt` (app) and `stateEntry` / `statePush` (portal).

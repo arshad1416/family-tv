@@ -36,6 +36,7 @@ import app.familytv.reminders.ReminderWatcher
 import app.familytv.user.MyCategoryOrder
 import app.familytv.user.Reminders
 import app.familytv.user.SharedProgress
+import app.familytv.user.SharedState
 import app.familytv.user.UserDb
 import app.familytv.user.Viewers
 import app.familytv.user.QualityPrefs
@@ -62,6 +63,7 @@ class FamilyTvApp : Application(), ImageLoaderFactory {
     val extras by lazy { MediaExtras(this) }
     val watched by lazy { WatchedMarks(this) }
     val sharedProgress by lazy { SharedProgress(this) }
+    val sharedState by lazy { SharedState(this) }
     val newEpisodes by lazy { NewEpisodes(this) }
     val myCategoryOrder by lazy { MyCategoryOrder(this) }
     /** Settings' Stream quality for Live TV, Movies and Series. */
@@ -114,6 +116,7 @@ class FamilyTvApp : Application(), ImageLoaderFactory {
         })
         // Reminders survive a restart of the app: aim the alarm again.
         scope.launch { ReminderAlarms.arm(this@FamilyTvApp) }
+        sharedState.watch()
         // Background check-in while the app is closed: picks up portal changes and keeps lists fresh.
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "sync",
