@@ -218,8 +218,11 @@ class LanternLiveFocusTest {
                     settle(400)
                 }
                 if (onCountry && (key == Key.DirectionDown || key == Key.DirectionCenter)) {
+                    // The country's channels are read off the main thread, in real time: wait for them as a viewer would.
+                    val reached = runCatching { rule.waitUntil(5_000) { onRow() } }.isSuccess
+                    assertTrue("seed $seed step $step: $key on country \"$before\" ended on \"${focused()?.text()}\", not a channel", reached)
                     settle(2_000)
-                    assertTrue("seed $seed step $step: $key on country \"$before\" ended on \"${focused()?.text()}\", not a channel", onRow())
+                    assertTrue("seed $seed step $step: focus left the channels for \"${focused()?.text()}\"", onRow())
                 }
             }
         }

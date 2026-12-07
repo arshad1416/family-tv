@@ -28,6 +28,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.tv.material3.Text
 import app.familytv.portal.Profile
@@ -88,7 +93,14 @@ internal fun LanternLiveBrowser(profile: Profile) {
                 items(b.countries, key = { it }) { x ->
                     LanternChip(
                         countryLabel(x), x == b.c, { b.pickCountry(x); if ((b.counts[x] ?: 0) > 0) intoList(x) },
-                        Modifier.focusProperties { down = toChannels.orNearest; up = toGenre.orNearest }.then(landing(toCountry, x == b.c)), small = true, onFocus = { hoverCountry.value = x },
+                        Modifier
+                            // While the channels load there is no row for `down` to reach, so Down acts as OK.
+                            .onPreviewKeyEvent { e ->
+                                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && toChannels.attached == 0 && (b.counts[x] ?: 0) > 0) {
+                                    b.pickCountry(x); intoList(x); true
+                                } else false
+                            }
+                            .focusProperties { down = toChannels.orNearest; up = toGenre.orNearest }.then(landing(toCountry, x == b.c)), small = true, onFocus = { hoverCountry.value = x },
                     )
                 }
             }
