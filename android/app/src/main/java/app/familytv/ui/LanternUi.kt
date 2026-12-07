@@ -41,6 +41,8 @@ import kotlinx.coroutines.delay
 
 /** Lantern's amber: the focus ring, the chosen chip's edge and the guide's now-line. */
 internal val LanternAmber = Color(0xFFFFB547)
+/** Text on an amber fill (a picked chip): the dark of the page, so it reads on the bright amber. */
+internal val LanternOnAmber = Color(0xFF1A1612)
 
 /** The dark chip behind a badge's text, so it reads over any picture. */
 private val BadgeFill = Color(0xFF1A1206)
@@ -60,7 +62,10 @@ internal fun LanternEyebrow(text: String, modifier: Modifier = Modifier, color: 
     Text(text.uppercase(), modifier, fontSize = 12.gsp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = color, maxLines = 1)
 }
 
-/** A rounded chip: the chosen one has an amber edge, focus adds the amber ring and a small zoom. */
+/**
+ * A rounded chip. Focused: the amber edge alone. Picked: the whole chip filled amber with dark text. The focus
+ * ring and raised fill [FocusBox] would add are off, so the edge and the fill are the only signals.
+ */
 @Composable
 internal fun LanternChip(
     text: String,
@@ -72,14 +77,14 @@ internal fun LanternChip(
 ) {
     val shape = RoundedCornerShape(50)
     FocusBox(
-        onClick = onClick, onFocus = onFocus, shape = shape, scale = 1.04f, color = if (selected) Glass.Raised else Glass.Fill,
-        modifier = modifier, contentAlignment = Alignment.Center,
+        onClick = onClick, onFocus = onFocus, shape = shape, scale = 1.04f, color = if (selected) LanternAmber else Glass.Fill,
+        outline = true, ring = false, modifier = modifier, contentAlignment = Alignment.Center,
     ) { focused ->
-        Box(Modifier.border(2.dp, if (selected) LanternAmber else Glass.Line, shape), contentAlignment = Alignment.Center) {
+        Box(Modifier.border(2.dp, if (selected || focused) LanternAmber else Glass.Line, shape), contentAlignment = Alignment.Center) {
             Text(
                 text, Modifier.padding(horizontal = (if (small) 16 else 18).gx, vertical = (if (small) 6 else 8).gx),
                 fontSize = (if (small) 14 else 15).gsp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                color = if (selected || focused) Glass.Text else Glass.Dim,
+                color = if (selected) LanternOnAmber else if (focused) Glass.Text else Glass.Dim,
             )
         }
     }
