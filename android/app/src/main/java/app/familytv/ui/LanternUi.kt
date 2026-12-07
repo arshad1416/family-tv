@@ -177,7 +177,8 @@ internal fun LanternChannelRow(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.gx)) {
                     Text(c.displayName, fontSize = 17.gsp, fontWeight = FontWeight.Bold, color = Glass.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (tag == AirTag.Live) LanternBadge("LIVE", true)
-                    else if (tag != null) Text(tag.label.uppercase(), fontSize = 11.gsp, fontWeight = FontWeight.Bold, color = Glass.Dim, maxLines = 1)
+                    else if (tag != null) LanternBadge(tag.label.uppercase(), false)
+                    else if (EventStatus.of(now?.title) == EventStatus.Upcoming) LanternBadge("LATER", false)
                 }
                 if (now != null) {
                     Text("${now.title} · ${time(now.start)} – ${time(now.stop)}", fontSize = 14.gsp, color = if (focused) Glass.Soft else Glass.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)

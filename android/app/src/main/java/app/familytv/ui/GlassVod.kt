@@ -511,15 +511,17 @@ internal fun RowScope.HeroCard(title: String, subtitle: String?, art: String?, t
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ProvidersShelf(providers: List<Provider>, target: String?, onOpen: (Provider) -> Unit) {
-    Box(Modifier.padding(horizontal = FOCUS_ROOM).fillMaxWidth().glass(RoundedCornerShape(26.gx))) {
+    // Lantern sets the logo tiles straight on the page, each one's art fitted to its button.
+    val lantern = Tv.lantern
+    Box(Modifier.padding(horizontal = FOCUS_ROOM).fillMaxWidth().then(if (lantern) Modifier else Modifier.glass(RoundedCornerShape(26.gx)))) {
         val row = rememberLazyListState()
-        LazyRow(Modifier.focusRestorer(), state = row, contentPadding = PaddingValues(18.gx), horizontalArrangement = Arrangement.spacedBy(16.gx), verticalAlignment = Alignment.CenterVertically) {
+        LazyRow(Modifier.focusRestorer(), state = row, contentPadding = PaddingValues(if (lantern) 8.gx else 18.gx), horizontalArrangement = Arrangement.spacedBy(16.gx), verticalAlignment = Alignment.CenterVertically) {
             items(providers, key = { it.name }) { p ->
                 FocusBox(
-                    onClick = { onOpen(p) }, outline = true, scale = FOCUS_SCALE, lift = Lift.Tilt, color = Color.Black, shape = RoundedCornerShape(10.gx),
-                    modifier = entryPoint(target == "provider/${p.name}").size(168.gx, 95.gx),
+                    onClick = { onOpen(p) }, outline = true, scale = if (lantern) 1.06f else FOCUS_SCALE, lift = Lift.Tilt, color = Color.Black, shape = RoundedCornerShape(if (lantern) 14.gx else 10.gx),
+                    modifier = entryPoint(target == "provider/${p.name}").size(if (lantern) 170.gx else 168.gx, if (lantern) 96.gx else 95.gx),
                 ) {
-                    Image(painterResource(p.art), contentDescription = p.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    Image(painterResource(p.art), contentDescription = p.label, contentScale = if (lantern) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     // Brand-coloured art fills every tile (backlog item 10); a faint rim keeps dark ones edged on the dark panel.
                     Box(Modifier.matchParentSize().border(1.dp, Glass.Line, RoundedCornerShape(10.gx)))
                 }
@@ -543,6 +545,7 @@ private fun PillRow(content: androidx.compose.foundation.lazy.LazyListScope.() -
 /** A language, category or Adult Content pill. */
 @Composable
 private fun BigPill(text: String, modifier: Modifier = Modifier, lock: Boolean = false, onClick: () -> Unit) {
+    if (Tv.lantern && !lock) return LanternChip(text, false, onClick, modifier)
     GlassPill(
         text, onClick, modifier, fill = Glass.Raised, border = true, fontSize = 15.gsp, padH = 22.gx, padV = 12.gx,
         icon = if (lock) ({ Icon(Icons.Filled.Lock, contentDescription = null, tint = Glass.Dim, modifier = Modifier.size(16.gx)) }) else null,

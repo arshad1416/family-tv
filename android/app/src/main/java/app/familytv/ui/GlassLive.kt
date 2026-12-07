@@ -383,6 +383,8 @@ internal fun ChannelBrowser(
     tags: Map<String, AirTag> = emptyMap(),
     /** The group these channels are, so hold-OK can take one out of it. */
     inGroup: ChannelGroup? = null,
+    /** Lantern's line under the picture and guide. */
+    hint: String = LIVE_HINT,
     onPick: (Int) -> Unit = {},
 ) {
     val ctx = LocalContext.current
@@ -454,7 +456,7 @@ internal fun ChannelBrowser(
             Column(Modifier.width(420.gx).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
                 preview(Modifier.fillMaxWidth().height(236.gx))
                 if (shown != null) GuideBox(shown, shown.epgId?.let { progs[it] }.orEmpty(), Modifier.fillMaxWidth().weight(1f).arriveFade(shown, from = 0.35f, rise = false))
-                Text("OK: watch full screen, preview stops first · Hold OK: menu", fontSize = 13.gsp, color = Glass.Dim, maxLines = 2)
+                Text(hint, fontSize = 13.gsp, color = Glass.Dim, maxLines = 2)
             }
         }
     } else if (side) {
@@ -756,6 +758,28 @@ internal fun SportsTab(profile: Profile) {
     val hover = remember { mutableStateOf<SportTile?>(null) }
     FollowFocus(hover) { picked = it.name }
 
+    // Lantern: the sport picker as chips (All sports first), then that sport's channels, live now first as sorted.
+    if (Tv.lantern) {
+        val everything = picked == ALL_SPORTS
+        val shown = if (everything) tiles.flatMap { t -> t.sports.flatMap { g[it].orEmpty() } }.distinctBy { "${it.sourceId}/${it.streamId}" }.withoutHidden(setup) else channels
+        val tags = sorted?.tags.orEmpty()
+        val live = shown.count { tags["${it.sourceId}/${it.streamId}"] == AirTag.Live }
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
+            LazyRow(
+                Modifier.focusRestorer().onFocusChanged { if (!it.hasFocus) hover.value = null },
+                horizontalArrangement = Arrangement.spacedBy(10.gx), contentPadding = PaddingValues(horizontal = 6.gx, vertical = 6.gx),
+            ) {
+                item("all") { LanternChip("All sports", everything, { picked = ALL_SPORTS }, entryPoint(everything)) }
+                items(tiles, key = { it.name }) { t ->
+                    LanternChip(t.label, !everything && t == tile, { picked = t.name }, entryPoint(!everything && t == tile), onFocus = { hover.value = t })
+                }
+            }
+            LanternEyebrow("${if (everything) "All sports" else tile.label} · $live live now · ${shown.size - live} more")
+            ChannelBrowser(shown, favKeys, Modifier.weight(1f).fillMaxWidth(), side = true, header = null, tags = tags, hint = SPORTS_HINT)
+        }
+        return
+    }
+
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(20.gx)) {
         Box(Modifier.fillMaxWidth().glass(RoundedCornerShape(26.gx))) {
             LazyRow(Modifier.focusRestorer().onFocusChanged { if (!it.hasFocus) hover.value = null }, contentPadding = PaddingValues(horizontal = 18.gx, vertical = 16.gx), horizontalArrangement = Arrangement.spacedBy(12.gx)) {
@@ -779,6 +803,9 @@ internal fun SportsTab(profile: Profile) {
     }
 }
 
+private const val LIVE_HINT = "OK: watch full screen, preview stops first · Hold OK: menu"
+private const val SPORTS_HINT = "OK: watch full screen, preview stops first · Only the focused game previews"
+private const val ALL_SPORTS = "ALL"
 private const val HALF_HOUR = 30 * 60_000L
 private const val RESORT_MS = 15 * 60_000L
 private const val TIMELINE = 2 * 60 * 60_000L

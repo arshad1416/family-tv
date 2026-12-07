@@ -343,7 +343,8 @@ internal fun GlassClock() {
 /** A small section heading ("Providers"). */
 @Composable
 internal fun GlassHeading(text: String, modifier: Modifier = Modifier) {
-    Text(text, fontSize = 17.gsp, fontWeight = FontWeight.SemiBold, fontFamily = HeadingFont, color = Glass.Soft, modifier = modifier)
+    if (Tv.lantern) return LanternHeading(text, modifier)
+    Text(text, fontSize = 17.gsp, fontWeight = FontWeight.SemiBold, color = Glass.Soft, modifier = modifier)
 }
 
 /** A column heading inside a panel ("CATEGORY"). */
