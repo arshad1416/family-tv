@@ -4,6 +4,13 @@ import android.content.Context
 import android.os.Build
 import app.familytv.BuildConfig
 import app.familytv.core.Http
+import app.familytv.rdplus.AuthorityReader
+import app.familytv.rdplus.KeyLease
+import app.familytv.rdplus.PlusGate
+import app.familytv.rdplus.RdplusError
+import app.familytv.rdplus.RdplusFailure
+import app.familytv.rdplus.RdplusHttp
+import app.familytv.rdplus.RdplusPairing
 import app.familytv.scores.ScoreBoard
 import app.familytv.start.OpenOnStart
 import app.familytv.sync.TvLock
@@ -18,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -30,6 +38,12 @@ class PortalClient(context: Context, private val baseUrl: String = BuildConfig.P
     private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("portal", Context.MODE_PRIVATE)
     private val gson = Gson()
+    // Bumped whenever the pairing (device id or token) changes, so an RD+ call can tell it is still the same pairing.
+    private val rdplusPairingGeneration = java.util.concurrent.atomic.AtomicLong()
+    private val rdplusPairingListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == "deviceId" || key == "token" || key == "unpaired") rdplusPairingGeneration.incrementAndGet()
+    }
+    init { prefs.registerOnSharedPreferenceChangeListener(rdplusPairingListener) }
     private val jsonType = "application/json".toMediaType()
 
     val deviceId: String? get() = prefs.getString("deviceId", null)
@@ -80,6 +94,7 @@ class PortalClient(context: Context, private val baseUrl: String = BuildConfig.P
     fun reset() {
         prefs.edit().clear().apply()
         TvLock.apply(null)
+        PlusGate.off()
     }
 
     /**
@@ -94,6 +109,7 @@ class PortalClient(context: Context, private val baseUrl: String = BuildConfig.P
         ensureRegistered()
         return try {
             get("/api/device/config", DeviceConfig::class.java).also {
+                PlusGate.apply(it.paired, it.plus)
                 if (!it.paired) {
                     if (cachedConfig != null) unpaired = true
                     // A lock belongs to the pairing: never cover the pairing code with it.
@@ -108,6 +124,7 @@ class PortalClient(context: Context, private val baseUrl: String = BuildConfig.P
             }
         } catch (e: PortalException) {
             if (e.code == 401) {
+                PlusGate.off()
                 val stale = token
                 // Only forget the device once, even if several callers saw the same 401.
                 registerLock.withLock {
@@ -127,12 +144,13 @@ class PortalClient(context: Context, private val baseUrl: String = BuildConfig.P
         try {
             post("/api/device/heartbeat", mapOf("appVersion" to BuildConfig.VERSION_NAME, "status" to status), HeartbeatResponse::class.java).also {
                 if (it.paired) prefs.edit().putLong("contactAt", System.currentTimeMillis()).apply()
+                PlusGate.apply(it.paired, it.plus)
                 // Unpaired (paired false) unlocks as well.
                 TvLock.apply(if (it.paired) it.lock else null)
             }
         } catch (e: PortalException) {
             // 401: the portal removed this TV, and its lock with it.
-            if (e.code == 401) TvLock.apply(null)
+            if (e.code == 401) { TvLock.apply(null); PlusGate.off() }
             throw e
         }
 
@@ -197,6 +215,49 @@ class PortalClient(context: Context, private val baseUrl: String = BuildConfig.P
             if (!res.isSuccessful) throw PortalException(res.code, text.take(200))
             gson.fromJson(text, type)
         }
+    }
+
+    /** An opaque handle on this pairing for RD+ calls: the device id, a generation and a hash of the token, never the token. */
+    internal fun rdplusPairing(): RdplusPairing {
+        val id = deviceId ?: throw RdplusFailure(RdplusError.NotConfigured)
+        val auth = token ?: throw RdplusFailure(RdplusError.NotConfigured)
+        return RdplusPairing(id, rdplusPairingGeneration.get(), rdplusPairingProof(auth))
+    }
+
+    /** Hash inside the token-owning class; external handles never retain or receive the bearer. */
+    private fun rdplusPairingProof(auth: String): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(auth.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+    internal fun rdplusStillPaired(identity: RdplusPairing): Boolean {
+        val auth = token ?: return false
+        return !unpaired && identity.matches(deviceId, rdplusPairingGeneration.get(), rdplusPairingProof(auth))
+    }
+
+    /** The paired profile's id, from the bounded progress metadata. */
+    internal suspend fun rdplusProfileIdentity(identity: RdplusPairing): String = withContext(Dispatchers.IO) {
+        if (!rdplusStillPaired(identity)) throw RdplusFailure(RdplusError.SessionChanged)
+        val root = baseUrl.toHttpUrl()
+        val metadata = RdplusHttp.get(Request.Builder().url(root.newBuilder().encodedPath("/api/device/progress").query("since=9007199254740991").build()).header("Authorization", "Bearer ${token ?: throw RdplusFailure(RdplusError.NotConfigured)}").get().build(), 16 * 1024)
+        if (!rdplusStillPaired(identity)) throw RdplusFailure(RdplusError.SessionChanged)
+        metadata.get("profile")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString?.takeIf { Regex("[A-Za-z0-9_.:-]{1,128}").matches(it) }
+            ?: throw RdplusFailure(RdplusError.SessionChanged)
+    }
+
+    /** Fresh portal authority at every resolver boundary, without registering or using cached grants. */
+    internal suspend fun <T> withRdplusLease(identity: RdplusPairing, expectedProfile: String?, block: (KeyLease) -> T): T = withContext(Dispatchers.IO) {
+        fun changed(): Nothing = throw RdplusFailure(RdplusError.SessionChanged)
+        fun stillSame() { if (!rdplusStillPaired(identity)) changed() }
+        stillSame()
+        val auth = token ?: changed()
+        val root = runCatching { baseUrl.toHttpUrl() }.getOrNull() ?: throw RdplusFailure(RdplusError.ProviderBlocked)
+        if (!root.isHttps || root.username.isNotEmpty() || root.password.isNotEmpty() || root.port != 443 || root.fragment != null || root.query != null) throw RdplusFailure(RdplusError.ProviderBlocked)
+        fun read(path: String): com.google.gson.JsonObject {
+            stillSame()
+            val result = RdplusHttp.get(Request.Builder().url(root.newBuilder().encodedPath(path.substringBefore('?')).encodedQuery(path.substringAfter('?', "").ifEmpty { null }).build()).header("Authorization", "Bearer $auth").get().build(), 256 * 1024)
+            stillSame()
+            return result
+        }
+        AuthorityReader.withLease(::read, { rdplusStillPaired(identity) }, expectedProfile, block)
     }
 
     private companion object {

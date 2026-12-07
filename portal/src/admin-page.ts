@@ -341,6 +341,22 @@ function debridCard(draft) {
       : '<span class="muted">not connected. Connect it in Settings on any TV in this profile; every TV here then uses it.</span></span>') + "</div>";
 }
 
+// Family TV+ (RD+) is a per-profile switch; TVs pick it up with their next heartbeat. The card saves on its own.
+function mountPlus(draft, card) {
+  card.innerHTML = '<h3 style="margin-top:0">Family TV+</h3><p class="muted small">Turns Real-Debrid playback (RD+) on for every TV on this profile, within a few minutes. It also needs the Real-Debrid API key below.</p>' +
+    '<label><input type="checkbox" style="width:auto" id="plus" disabled> Family TV+ is on for this profile</label><span data-status role="status" aria-live="polite">Loading…</span>';
+  const box = card.querySelector("input"), status = card.querySelector("[data-status]");
+  const path = "/api/admin/profiles/" + draft.id + "/plus";
+  const show = (r) => { if (!r || typeof r.plus !== "boolean") throw new Error("Invalid Plus status"); box.checked = r.plus; box.disabled = false; status.textContent = r.plus ? "On." : "Off."; };
+  api(path).then((r) => { if (card.isConnected) show(r); }).catch(() => { if (card.isConnected) status.textContent = "Could not load. Reopen the profile to try again."; });
+  box.onchange = async () => {
+    const want = box.checked;
+    box.disabled = true; status.textContent = "Saving…";
+    try { show(await api(path, { method: "PUT", body: JSON.stringify({ plus: want }) })); }
+    catch { box.checked = !want; box.disabled = false; status.textContent = "Could not save."; }
+  };
+}
+
 // This card updates itself: profile form drafts and credentials never enter each other's state.
 function mountRdApiKey(draft, card) {
   card.innerHTML = '<h3 style="margin-top:0">Real-Debrid API key</h3><p class="muted small">Shared with TVs on this profile. Saved separately from the profile and from the connected account above.</p>' +
@@ -478,10 +494,10 @@ function editProfile(p) {
       '<option value="the-nook"' + (draft.data.splash === "the-nook" ? " selected" : "") + '>The Nook (Airbnb guests)</option></select>' +
       '<label><input type="checkbox" style="width:auto" id="popen"' + (draft.data.openOnStart ? " checked" : "") + '> Open when the TV turns on (each TV needs the Display over other apps permission once; its Settings page shows how)</label>' +
       '<label><input type="checkbox" style="width:auto" id="pusage"' + (draft.data.usageStats ? " checked" : "") + '> Usage stats (anonymous): the TVs report which screens and buttons get used, never what is watched or searched. Kept 30 days</label></div>' +
-      linesCard(draft, lines, panel, lineOf, open, addTab) + guidesCard(draft.data) + debridCard(draft) + (draft.id ? '<div class="card" id="rd-api-key"></div>' : '<div class="card muted small">Save the profile to add a Real-Debrid API key.</div>') + categoriesCard(draft, reported) +
+      linesCard(draft, lines, panel, lineOf, open, addTab) + guidesCard(draft.data) + (draft.id ? '<div class="card" id="plus-card"></div>' : "") + debridCard(draft) + (draft.id ? '<div class="card" id="rd-api-key"></div>' : '<div class="card muted small">Save the profile to add a Real-Debrid API key.</div>') + categoriesCard(draft, reported) +
       '<div class="row"><button class="b p" id="save">Save</button>' +
       (draft.id ? '<button class="b" id="delp">Delete profile</button>' : "") + '<button class="b" id="back">Back</button><span id="perr" class="err"></span></div>';
-    if (draft.id) mountRdApiKey(draft, $("#rd-api-key"));
+    if (draft.id) { mountPlus(draft, $("#plus-card")); mountRdApiKey(draft, $("#rd-api-key")); }
     $("#adds").onclick = () => {
       collect();
       const id = crypto.randomUUID();

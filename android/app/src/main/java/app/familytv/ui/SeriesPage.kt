@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -68,6 +69,7 @@ import app.familytv.iptv.SeriesTitles
 import app.familytv.iptv.Streams
 import app.familytv.iptv.XtreamParser
 import app.familytv.portal.Profile
+import app.familytv.rdplus.RdplusPlayback
 import app.familytv.trailer.SeasonExtras
 import app.familytv.trakt.PlayItem
 import app.familytv.trakt.ProgressRules
@@ -180,6 +182,7 @@ fun SeriesNav.Host(vm: MainViewModel, profile: Profile, content: @Composable () 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun SeriesPage(profile: Profile, group: SeriesGroup, visible: List<CategoryEntity>, onBack: () -> Unit) {
+    DisposableEffect(group.key, profile) { onDispose { RdplusPlayback.cancel() } }
     TrackScreen(Usage.Screen.SERIES_PAGE)
     val ctx = LocalContext.current
     val app = ctx.app
@@ -401,6 +404,7 @@ internal fun nextEpisode(episodes: List<XtreamParser.Episode>, progressOf: (Xtre
 
 internal fun playEpisode(scope: CoroutineScope, ctx: android.content.Context, profile: Profile, v: SeriesEntity, e: XtreamParser.Episode) {
     scope.launch {
+        if (RdplusPlayback.episode(ctx, profile, v, e)) return@launch
         Streams(ctx.app.db, profile).episode(v.sourceId, e)?.let {
             play(ctx, it, "S${e.season} E${e.episode} ${EpisodeGuide.title(e)}", PlayItem.episode(v.sourceId, v.seriesId, v.name, e.season, e.episode))
         }

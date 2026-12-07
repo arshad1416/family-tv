@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,6 +46,7 @@ import app.familytv.iptv.XtreamParser
 import app.familytv.iptv.language
 import app.familytv.iptv.releaseYear
 import app.familytv.portal.Profile
+import app.familytv.rdplus.RdplusPlayback
 import app.familytv.trakt.PlaybackTracker
 import app.familytv.trakt.ProgressRules
 import app.familytv.usage.TrackScreen
@@ -64,6 +66,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun MoviePage(profile: Profile, group: MovieGroup, visible: Set<Pair<String, String>>, onBack: () -> Unit) {
+    DisposableEffect(group.key, profile) { onDispose { RdplusPlayback.cancel() } }
     TrackScreen(Usage.Screen.MOVIE_PAGE)
     val ctx = LocalContext.current
     val app = ctx.app
