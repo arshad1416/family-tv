@@ -33,6 +33,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import app.familytv.data.ChannelEntity
+import app.familytv.user.Design
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -90,6 +91,7 @@ class LanternLiveFocusTest {
         }
     }
 
+    @OptIn(ExperimentalTestApi::class)
     private fun press(key: Key) { rule.onRoot().performKeyInput { pressKey(key) }; rule.waitForIdle() }
 
     @OptIn(ExperimentalTestApi::class)
