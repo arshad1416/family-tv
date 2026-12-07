@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -42,6 +43,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -418,6 +422,15 @@ internal fun ChannelBrowser(
     // playing, which may be one zapped to with Up and Down, and the preview picks it up.
     var away by remember { mutableStateOf(false) }
     var inList by remember { mutableStateOf(false) }
+    // Channel up/down, Page up/down and rewind/fast-forward jump a screenful: the row to land on takes [jump] once it is on screen.
+    val jump = remember { PageEntry() }
+    var jumpTo by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(jumpTo, channels) {
+        val to = jumpTo?.takeIf { it in channels.indices } ?: return@LaunchedEffect
+        rows.scrollToItem(to)
+        repeat(20) { withFrameNanos { }; if (jump.attached > 0) { jump.focus(); jumpTo = null; return@LaunchedEffect } }
+        jumpTo = null
+    }
     val shown = focused?.takeIf { f -> channels.any { it.sourceId == f.sourceId && it.streamId == f.streamId } } ?: channels.firstOrNull()
     // Only a channel focus is resting on plays, never the first one shown while focus is in the columns.
     val video = rememberLivePreview()
@@ -446,7 +459,16 @@ internal fun ChannelBrowser(
     val list: @Composable (Modifier) -> Unit = { m ->
         // Lantern's rows are cards of their own, on the page rather than in a glass panel.
         val frame = if (Tv.lantern) m else m.glass(RoundedCornerShape(24.gx), Glass.Panel, Glass.PanelLine)
-        Column(frame.onFocusChanged { inList = it.hasFocus }.padding(if (Tv.lantern) 4.gx else 10.gx)) {
+        val pageKeys = Modifier.onPreviewKeyEvent { e ->
+            val by = pageKey(e.nativeKeyEvent.keyCode) ?: return@onPreviewKeyEvent false
+            if (e.type == KeyEventType.KeyDown) {
+                val at = jumpTo ?: channels.indexOfFirst { it.sourceId == focused?.sourceId && it.streamId == focused?.streamId }
+                val page = (rows.layoutInfo.visibleItemsInfo.size - 1).coerceAtLeast(3)
+                pageJump(at, channels.size, by * page)?.let { jumpTo = it }
+            }
+            true
+        }
+        Column(frame.onFocusChanged { inList = it.hasFocus }.then(pageKeys).padding(if (Tv.lantern) 4.gx else 10.gx)) {
             header?.let { GlassLabel(it) }
             // A new category or country fades its channels in.
             Box(Modifier.arriveFade(channels)) {
@@ -459,7 +481,7 @@ internal fun ChannelBrowser(
                                 ch, ch.epgId?.let { progs[it] }.orEmpty(), minute, numbers = !side,
                                 favourite = Favourites.key(Kind.LIVE, ch.sourceId, ch.streamId) in favKeys,
                                 tag = tags["${ch.sourceId}/${ch.streamId}"],
-                                modifier = entryPoint(entry && i == 0)
+                                modifier = entryPoint(entry && i == 0).then(landing(jump, i == jumpTo))
                                     .then(if (arrival != null) landing(arrival, ch == shown) else Modifier)
                                     .then(if (leftTo != null) Modifier.focusProperties { left = leftTo.orNearest } else Modifier)
                                     .then(if (upTo != null && i == 0) Modifier.focusProperties { up = upTo.orNearest } else Modifier),
@@ -832,12 +854,25 @@ internal fun SportsTab(profile: Profile) {
     }
 }
 
-private const val LIVE_HINT = "OK: watch full screen, preview stops first · Hold OK: menu"
+private const val LIVE_HINT = "OK: watch full screen, preview stops first · Hold OK: menu · Rewind or Forward: jump a page"
 private const val SPORTS_HINT = "OK: watch full screen, preview stops first · Only the focused game previews"
 private const val ALL_SPORTS = "ALL"
 private const val HALF_HOUR = 30 * 60_000L
 private const val RESORT_MS = 15 * 60_000L
 private const val TIMELINE = 2 * 60 * 60_000L
+
+/** Which way a remote key pages a channel list: -1 up (Channel up, Page up, Rewind), 1 down (Channel down, Page down, Fast forward), null for any other key. */
+internal fun pageKey(keyCode: Int): Int? = when (keyCode) {
+    android.view.KeyEvent.KEYCODE_CHANNEL_UP, android.view.KeyEvent.KEYCODE_PAGE_UP, android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> -1
+    android.view.KeyEvent.KEYCODE_CHANNEL_DOWN, android.view.KeyEvent.KEYCODE_PAGE_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> 1
+    else -> null
+}
+
+/** The row a jump of [by] rows from [at] lands on in a list of [size], stopping at either end; null when there is nowhere to go (an empty list, no row focused, or already at that end). */
+internal fun pageJump(at: Int, size: Int, by: Int): Int? {
+    if (size <= 0 || at !in 0 until size) return null
+    return (at + by).coerceIn(0, size - 1).takeIf { it != at }
+}
 
 /** The programme on at [t], if any (one that has ended is not "now"). */
 private fun List<NowNext>.onAt(t: Long): NowNext? = firstOrNull { it.start <= t && it.stop > t }
