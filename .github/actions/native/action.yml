@@ -1,0 +1,30 @@
+name: Build the RD+ native library
+description: >
+  Builds native/rdplus into android/app/src/main/jniLibs for arm64-v8a, armeabi-v7a and x86_64
+  (16 KiB-aligned ELF segments, set in native/rdplus/.cargo/config.toml), and checks the alignment.
+runs:
+  using: composite
+  steps:
+    - name: Rust targets
+      shell: bash
+      run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-ndk
+    - name: Build the shared libraries
+      shell: bash
+      working-directory: native/rdplus
+      run: |
+        # Run inside the crate so its .cargo/config.toml supplies the 16 KiB linker alignment.
+        [[ -n "${ANDROID_NDK_HOME:-}" ]] || { echo "ANDROID_NDK_HOME is not set"; exit 1; }
+        cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 23 \
+          -o ../../android/app/src/main/jniLibs build --locked --release
+    - name: Check 16 KiB alignment
+      shell: bash
+      run: |
+        readelf="$(ls "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-readelf | head -1)"
+        for so in android/app/src/main/jniLibs/*/librdplus_resolver.so; do
+          bad="$("$readelf" -lW "$so" | awk '$1=="LOAD" && $NF!="0x4000" && $NF!="0x10000" {print}')"
+          if [[ -n "$bad" ]]; then echo "$so has a LOAD segment not aligned to 16 KiB:"; echo "$bad"; exit 1; fi
+          echo "ok  $so"
+        done
