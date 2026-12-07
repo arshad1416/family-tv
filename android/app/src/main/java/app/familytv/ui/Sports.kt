@@ -94,7 +94,7 @@ internal fun resortDelay(until: Long?, now: Long): Long = until?.let { (it - now
 private val SPORT_NETWORKS: List<Regex> = listOf(
     "ESPN",
     "TSN",
-    "SPORTSNET|SN(?=\\d|\\s|$)",
+    "(?:ROGERS )?(?:SPORTSNET|SN(?=\\d|\\s|$))",
     "CBS ?SPORTS|CBSSN",
     "NBC ?SPORTS|NBCSN",
     "FOX ?SPORTS|FS\\d",

@@ -75,6 +75,7 @@ class SportsTest {
             ch("f", "CBS Sports Network", 6),
             ch("g", "SN 360", 7),
             ch("h", "Sportsnet One", 8),
+            ch("n", "Rogers Sportsnet East", 14),
             ch("i", "TSN 3", 9),
             ch("j", "ESPN 2", 10),
             ch("k", "Other B", 11),
@@ -83,7 +84,7 @@ class SportsTest {
         )
         assertEquals(
             listOf(
-                "ESPN 2", "TSN 3", "SN 360", "Sportsnet One", "CBS Sports Network", "NBC Sports",
+                "ESPN 2", "TSN 3", "Rogers Sportsnet East", "SN 360", "Sportsnet One", "CBS Sports Network", "NBC Sports",
                 "FOX Sports 1", "TNT Sports", "beIN Sports 1", "Other A", "Other B", "PPV EVENT 01", "ESPN+ Event 12",
             ),
             groupBySport(oneCategory(), list)[Sport.More]!!.map { it.name },
