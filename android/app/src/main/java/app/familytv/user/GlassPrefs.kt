@@ -125,6 +125,15 @@ class GlassPrefs(app: FamilyTvApp) {
         _autoNext.value = on
     }
 
+    private val _livePreviews = MutableStateFlow(prefs.getBoolean(LIVE_PREVIEWS, true))
+    /** Whether the focused channel plays in the preview box while browsing. Off keeps the line's one stream for whatever is watching. Kept on this TV. */
+    val livePreviews: StateFlow<Boolean> = _livePreviews
+
+    fun setLivePreviews(on: Boolean) {
+        prefs.edit().putBoolean(LIVE_PREVIEWS, on).apply()
+        _livePreviews.value = on
+    }
+
     private val _guideSort = MutableStateFlow(prefs.getString(GUIDE_SORT, null)?.let { n -> GuideSort.entries.firstOrNull { it.name == n } } ?: GuideSort.NUMBER)
     /** The TV guide's channel order, as last picked on this TV. */
     val guideSort: StateFlow<GuideSort> = _guideSort
@@ -167,6 +176,7 @@ class GlassPrefs(app: FamilyTvApp) {
         private const val SAVER_SOURCE = "saver_source"
         private const val GUIDE_SORT = "guide_sort"
         private const val AUTO_NEXT = "auto_next"
+        private const val LIVE_PREVIEWS = "live_previews"
         private const val SEP = "\u001f"
         private const val ROW = "\u001e"
     }

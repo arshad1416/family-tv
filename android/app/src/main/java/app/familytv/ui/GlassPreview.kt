@@ -82,8 +82,8 @@ internal class LivePreview(private val context: Context) {
 
     /** Plays [channel] in the box. */
     suspend fun play(channel: ChannelEntity) {
-        // A recording holds the line's one stream: no previews while it runs.
-        if (context.app.recordings.active() != null) return
+        // A recording holds the line's one stream: no previews while it runs. Nor with previews turned off in Settings.
+        if (context.app.recordings.active() != null || !context.app.glassPrefs.livePreviews.value) return
         val profile = context.app.portal.cachedConfig?.profile ?: return
         val url = Streams(context.app.db, profile).live(channel) ?: return
         val p = ensure()
