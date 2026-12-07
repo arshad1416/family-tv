@@ -4,16 +4,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -21,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.font.FontWeight
 import androidx.tv.material3.Text
 import app.familytv.portal.Profile
 import kotlinx.coroutines.delay
@@ -87,5 +95,29 @@ internal fun LanternLiveBrowser(profile: Profile) {
             b.channels, b.favKeys, Modifier.weight(1f).fillMaxWidth(), side = false, header = null, loading = b.loading,
             arrival = toChannels, backTo = profile, inGroup = b.group,
         )
+    }
+}
+
+/**
+ * Lantern's Settings: the four sections as a list at the left and the open one's panels at the right. Moving focus onto a section
+ * opens it once focus rests there; OK opens it at once.
+ */
+@Composable
+internal fun LanternSettings(sections: List<Pair<String, @Composable () -> Unit>>) {
+    var open by rememberSaveable { mutableIntStateOf(0) }
+    val hover = remember { mutableStateOf<Int?>(null) }
+    FollowFocus(hover) { open = it }
+    val shown = sections[open.coerceIn(0, sections.lastIndex)]
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.gx)) {
+        Column(Modifier.width(300.gx), verticalArrangement = Arrangement.spacedBy(8.gx)) {
+            sections.forEachIndexed { i, (title, _) ->
+                GlassRowItem(title, i == open, { open = i }, entryPoint(i == open), onFocus = { hover.value = i })
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.gx)) {
+            Text(shown.first, fontSize = 22.gsp, fontWeight = FontWeight.Bold, fontFamily = HeadingFont, color = Glass.Text)
+            shown.second()
+            Spacer(Modifier.height(32.gx))
+        }
     }
 }

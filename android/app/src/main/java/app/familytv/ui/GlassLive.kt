@@ -619,7 +619,7 @@ private fun AirTagPill(tag: AirTag) {
     )
 }
 
-private val LIVE_RED = LiveRed
+private val LIVE_RED: Color get() = LiveRed
 
 /**
  * The mini guide timeline (backlog item 19): the next two hours from [minute], one segment per

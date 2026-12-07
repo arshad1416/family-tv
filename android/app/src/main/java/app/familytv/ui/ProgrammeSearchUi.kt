@@ -88,4 +88,5 @@ internal fun ProgrammeCard(hit: ProgrammeHit, modifier: Modifier = Modifier, onC
 }
 
 /** The red of a "Live now" badge. */
-internal val LiveRed = Color(0xFFD93025)
+/** The LIVE badge's red; Lantern's is its warmer coral. */
+internal val LiveRed: Color get() = if (Tv.lantern) Color(0xFFFF6B5E) else Color(0xFFD93025)
