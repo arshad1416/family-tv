@@ -216,14 +216,9 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
     }
 }
 
-/**
- * "Recently watched" (backlog item 2): the last channels this profile played on this TV, newest
- * first, as one row of small pills; OK plays one. Channels the provider dropped, or in hidden or
- * locked categories, are left out, and with none the row isn't shown at all.
- */
-@OptIn(ExperimentalComposeUiApi::class)
+/** The channels this profile played last on this TV, newest first, minus ones the provider dropped or that sit in hidden or locked categories. */
 @Composable
-private fun RecentStrip(profile: Profile, visible: List<CategoryEntity>) {
+internal fun rememberRecentChannels(profile: Profile, visible: List<CategoryEntity>): List<ChannelEntity> {
     val ctx = LocalContext.current
     val last = ctx.app.lastChannels
     // The player records each channel as it starts, so coming back from it refreshes the row.
@@ -235,6 +230,19 @@ private fun RecentStrip(profile: Profile, visible: List<CategoryEntity>) {
         val dao = ctx.app.db.catalog()
         rows = last.recent(profile).mapNotNull { dao.channel(it.sourceId, it.streamId) }.filter { (it.sourceId to it.categoryId) in ok }.withoutHidden(setup)
     }
+    return rows
+}
+
+/**
+ * "Recently watched" (backlog item 2): the last channels this profile played on this TV, newest
+ * first, as one row of small pills; OK plays one. Channels the provider dropped, or in hidden or
+ * locked categories, are left out, and with none the row isn't shown at all.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun RecentStrip(profile: Profile, visible: List<CategoryEntity>) {
+    val ctx = LocalContext.current
+    val rows = rememberRecentChannels(profile, visible)
     if (rows.isEmpty()) return
     Row(verticalAlignment = Alignment.CenterVertically) {
         GlassLabel("Recently watched", Modifier.width(200.gx))

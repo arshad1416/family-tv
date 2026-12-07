@@ -189,7 +189,7 @@ private fun PageContent(page: Page, vm: MainViewModel, config: DeviceConfig, pro
 fun HomeScreen(vm: MainViewModel, config: DeviceConfig) {
     // Phones and tablets get the touch layout; TV gets the glass tabs (GlassHome).
     val form = LocalFormFactor.current
-    if (form.touch) TouchHome(vm, config, form) else GlassHome(vm, config)
+    if (form.touch) TouchHome(vm, config, form) else if (Tv.lantern) LanternHome(vm, config) else GlassHome(vm, config)
 }
 
 // ---- Phone and tablet ----
