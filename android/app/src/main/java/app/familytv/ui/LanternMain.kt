@@ -36,6 +36,7 @@ import app.familytv.data.ChannelEntity
 import app.familytv.data.Kind
 import app.familytv.data.NowNext
 import app.familytv.portal.Profile
+import app.familytv.user.ChannelSetup
 import app.familytv.weather.WeatherParse
 import java.text.SimpleDateFormat
 import java.util.Calendar
