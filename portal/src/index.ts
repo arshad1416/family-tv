@@ -212,10 +212,10 @@ const TRANSFER_LOCAL_MAX = 128 * 1024;
 const TRANSFER_FAILURE_WINDOW_MS = 10 * 60 * 1000;
 const TRANSFER_FAILURE_MAX = 10;
 
-/** The Rust app (0.1.x) and Family TV+ (a version ending in "+", such as 0.2.101+) are the apps that hand a TV to Family TV. */
+/** The Rust app (0.1.x) and Family TV+ (a version number with a "+" after it, such as 0.2.101+) are the apps that hand a TV to Family TV. */
 function movesATv(appVersion: string | null) {
   const v = appVersion ?? "";
-  return v.startsWith("0.1.") || v.endsWith("+");
+  return v.startsWith("0.1.") || /^\d+\.\d+\.\d+\+$/.test(v);
 }
 
 /**

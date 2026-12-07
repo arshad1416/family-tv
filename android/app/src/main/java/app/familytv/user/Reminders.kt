@@ -42,13 +42,16 @@ object ReminderRules {
     /** A reminder is over once its programme has started: [now] at or past [Reminder.start]. */
     fun expired(r: Reminder, now: Long) = r.start <= now
 
-    /** [items] still ahead, soonest first. */
-    fun live(items: List<Reminder>, now: Long): List<Reminder> = items.filterNot { expired(it, now) }.sortedBy { it.start }
+    /** No reminder is kept for a programme later than this (the year 2100), so a bad time in a guide can never be mistaken for the near future. */
+    const val FAR_MS = 4_102_444_800_000L
+
+    /** [items] still ahead, soonest first; one with no time, or one past [FAR_MS], is no reminder at all. */
+    fun live(items: List<Reminder>, now: Long): List<Reminder> = items.filter { it.start in 1..FAR_MS && !expired(it, now) }.sortedBy { it.start }
 
     /** [items] with [r] added: ignored when it's a duplicate, already over, or the list is full ([MAX]). Expired ones are dropped. */
     fun add(items: List<Reminder>, r: Reminder, now: Long): List<Reminder> {
         val ahead = live(items, now)
-        if (expired(r, now) || ahead.any { it.id == r.id } || ahead.size >= MAX) return ahead
+        if (r.start !in 1..FAR_MS || expired(r, now) || ahead.any { it.id == r.id } || ahead.size >= MAX) return ahead
         return (ahead + r).sortedBy { it.start }
     }
 

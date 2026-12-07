@@ -33,7 +33,13 @@ object ChannelSetupRules {
     const val MAX_NAME = 24
     private const val MAX_HIDDEN = 2000
 
-    fun cleanName(name: String) = name.trim().take(MAX_NAME)
+    /** [name] trimmed and cut to [MAX_NAME] letters, never in the middle of an emoji or other character made of two chars. */
+    fun cleanName(name: String): String {
+        val clean = name.trim()
+        if (clean.length <= MAX_NAME) return clean
+        val cut = if (Character.isHighSurrogate(clean[MAX_NAME - 1]) && Character.isLowSurrogate(clean[MAX_NAME])) MAX_NAME - 1 else MAX_NAME
+        return clean.take(cut).trimEnd()
+    }
 
     /** [channels] without the ones [setup] hides, except the one whose [ListedChannel.key] is [keep]. */
     fun <T> visible(setup: ChannelSetup, channels: List<T>, source: (T) -> String, stream: (T) -> String, keep: String? = null): List<T> =

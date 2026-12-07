@@ -1,6 +1,7 @@
 package app.familytv.portal
 
 import com.google.gson.JsonElement
+import com.google.gson.annotations.JsonAdapter
 
 data class RegisterRequest(val manufacturer: String, val model: String, val sdk: Int, val appVersion: String)
 data class RegisterResponse(val deviceId: String, val deviceToken: String, val pairCode: String, val pairExpires: Long)
@@ -46,7 +47,7 @@ data class Command(val id: String, val type: String, val payload: Map<String, An
 data class LatestApp(val versionCode: Int, val url: String, val versionName: String? = null)
 
 data class DeviceConfig(
-    val paired: Boolean,
+    @field:JsonAdapter(StrictBoolean::class) val paired: Boolean,
     val pairCode: String? = null,
     val pairExpires: Long? = null,
     val nickname: String? = null,
@@ -68,7 +69,7 @@ data class DeviceConfig(
     /** Set while the portal has this TV locked; see [app.familytv.sync.TvLock]. */
     val lock: DeviceLock? = null,
     /** The admin's Family TV+ switch for this TV's profile; see [app.familytv.rdplus.PlusGate]. Missing means off. */
-    val plus: Boolean? = null,
+    @field:JsonAdapter(StrictBoolean::class) val plus: Boolean? = null,
 )
 
 /** "Lock this TV": the message the TV shows full screen while it plays nothing. */
@@ -84,7 +85,7 @@ data class TraktPortal(val clientId: String? = null)
 data class TraktProxyResult(val status: Int = 0, val data: com.google.gson.JsonElement? = null)
 
 data class HeartbeatResponse(
-    val paired: Boolean,
+    @field:JsonAdapter(StrictBoolean::class) val paired: Boolean,
     val commands: List<Command>?,
     val latestApp: LatestApp? = null,
     /** The profile's latest shared-progress change; past this TV's, another TV marked or paused something. */
@@ -94,7 +95,7 @@ data class HeartbeatResponse(
     /** Same as [DeviceConfig.lock]; null means unlocked. */
     val lock: DeviceLock? = null,
     /** Same as [DeviceConfig.plus]. */
-    val plus: Boolean? = null,
+    @field:JsonAdapter(StrictBoolean::class) val plus: Boolean? = null,
 )
 
 data class ReachResult(val url: String, val ok: Boolean, val status: Int?, val ms: Long?, val error: String?)
