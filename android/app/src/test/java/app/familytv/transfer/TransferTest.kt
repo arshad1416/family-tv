@@ -177,7 +177,7 @@ class TransferTest {
         app.viewers.remove(mum)
         assertEquals(listOf("s/13"), app.channelLists.setup().hidden.map { it.key })
         val izaan = app.viewers.all().single { it.name == "Izaan" }
-        assertEquals(listOf("s/20"), app.reminders.all().map { it.streamId })
+        assertEquals(listOf("20"), app.reminders.all().map { it.streamId })
         assertEquals(izaan.id, app.reminders.all().single().viewer)
     }
 
