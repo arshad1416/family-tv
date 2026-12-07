@@ -34,8 +34,14 @@ object CatchUp {
     fun eligible(days: Int, start: Long, stop: Long, now: Long): Boolean =
         days > 0 && stop <= now && start >= now - days * DAY_MS
 
+    /** No programme is longer than this; a guide that says otherwise (or a stop before its start) is wrong, and is held to it. */
+    const val MAX_PROGRAMME_MS = 2 * DAY_MS
+
     /** The minutes to ask the server for: the programme and [PADDING_MS], rounded up. */
-    fun minutes(start: Long, stop: Long): Int = ((stop - start + PADDING_MS + MIN_MS - 1) / MIN_MS).toInt().coerceAtLeast(1)
+    fun minutes(start: Long, stop: Long): Int = ((length(start, stop) + PADDING_MS + MIN_MS - 1) / MIN_MS).toInt()
+
+    /** How long the programme runs, between nothing and [MAX_PROGRAMME_MS]. */
+    private fun length(start: Long, stop: Long): Long = (stop - start).coerceIn(0L, MAX_PROGRAMME_MS)
 
     /** How far behind live a replay may go, in milliseconds. */
     fun maxBehind(days: Int): Long = days.coerceAtLeast(0) * DAY_MS
@@ -91,7 +97,7 @@ object CatchUp {
         val type = catchup.substringBefore(SPLIT)
         val template = catchup.substringAfter(SPLIT, "")
         val startS = start / 1000
-        val durationS = (stop - start + PADDING_MS) / 1000
+        val durationS = (length(start, stop) + PADDING_MS) / 1000
         val nowS = now / 1000
         val filled = fill(template, startS, durationS, nowS)
         return when (type) {
