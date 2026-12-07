@@ -122,6 +122,9 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     // The appearance switch and startup splash are Rive animations (res/raw/*.riv).
     implementation("app.rive:rive-android:10.4.5")
+    // RD+: the Binder resolver SDK and the in-app resolver service (dormant unless the portal switches Plus on).
+    implementation(project(":resolver-api"))
+    implementation(project(":rdplus-addon"))
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.2")
 
     testImplementation("junit:junit:4.13.2")

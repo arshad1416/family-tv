@@ -95,6 +95,7 @@ object Updater {
             }
             val code = versionCode(context, apk) ?: error("download is not an app")
             if (code <= BuildConfig.VERSION_CODE) error("download is build $code, not newer than ${BuildConfig.VERSION_CODE}")
+            UpdateIdentity.problem(context.packageName, UpdateIdentity.installedSigners(context), UpdateIdentity.archive(context, apk))?.let { error(it) }
             offer(context, apk, silent)
         } finally {
             apk.delete()

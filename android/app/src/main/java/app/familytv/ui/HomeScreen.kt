@@ -83,6 +83,7 @@ import app.familytv.iptv.Streams
 import app.familytv.perf.Perf
 import app.familytv.portal.DeviceConfig
 import app.familytv.portal.Profile
+import app.familytv.rdplus.RdplusPlayback
 import app.familytv.sync.NewEpisodes
 import app.familytv.sync.PlaybackStatus
 import app.familytv.trakt.PlayItem
@@ -189,7 +190,13 @@ private fun PageContent(page: Page, vm: MainViewModel, config: DeviceConfig, pro
 fun HomeScreen(vm: MainViewModel, config: DeviceConfig) {
     // Phones and tablets get the touch layout; TV gets the glass tabs (GlassHome).
     val form = LocalFormFactor.current
-    if (form.touch) TouchHome(vm, config, form) else if (Tv.lantern) LanternHome(vm, config) else GlassHome(vm, config)
+    val context = LocalContext.current
+    val viewerTick by context.app.viewers.changes.collectAsState()
+    val profile = remember(config.profile, viewerTick) { context.app.viewers.apply(config.profile ?: Profile()) }
+    // Family TV+ (RD+) wraps every layout and does nothing until the portal switches Plus on for the profile.
+    RdplusPlayback.Host(profile) {
+        if (form.touch) TouchHome(vm, config, form) else if (Tv.lantern) LanternHome(vm, config) else GlassHome(vm, config)
+    }
 }
 
 // ---- Phone and tablet ----
@@ -741,5 +748,6 @@ private fun Context.startPlayer(intent: Intent) {
 
 /** [fromStart]: Start over, from the beginning whatever the resume point. */
 suspend fun playMovieNow(ctx: Context, profile: Profile, m: MovieEntity, fromStart: Boolean = false) {
+    if (RdplusPlayback.movie(ctx, profile, m, fromStart)) return
     Streams(ctx.app.db, profile).movie(m)?.let { play(ctx, it, m.name, PlayItem.movie(m.sourceId, m.streamId, m.name).copy(fromStart = fromStart)) }
 }

@@ -168,7 +168,7 @@ fn invoke(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_familytv_rdplus_NativeResolver_list(
+pub extern "system" fn Java_app_familytv_addon_rdplus_NativeResolver_list(
     env: JNIEnv<'_>,
     _class: JClass<'_>,
     identity: JString<'_>,
@@ -178,7 +178,7 @@ pub extern "system" fn Java_app_familytv_rdplus_NativeResolver_list(
     invoke(env, identity, None, api_key, guard)
 }
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_familytv_rdplus_NativeResolver_resolve(
+pub extern "system" fn Java_app_familytv_addon_rdplus_NativeResolver_resolve(
     env: JNIEnv<'_>,
     _class: JClass<'_>,
     identity: JString<'_>,

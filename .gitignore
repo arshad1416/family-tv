@@ -16,3 +16,5 @@ android/.idea/
 
 # RD+ native libraries, built by native/rdplus in CI (see .github/actions/native)
 android/app/src/main/jniLibs/
+android/resolver-api/build/
+android/rdplus-addon/build/

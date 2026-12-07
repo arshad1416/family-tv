@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "family-tv"
-include(":app")
+include(":app", ":resolver-api", ":rdplus-addon")

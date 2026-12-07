@@ -345,7 +345,23 @@ async function deviceConfig(req: Request, env: Env) {
     tvdbApiKey: tvdbApiKey(env),
     realDebrid: await rdAccount(env, d.profile_id),
     ...(await profileAddons(env, d.profile_id)),
+    plus: await profilePlus(env, d.profile_id),
   });
+}
+
+/**
+ * Whether Family TV+ (RD+) is switched on for the profile, as its TVs see it in config and heartbeat. Any doubt
+ * (no profile, a database error, migration 0014 not run yet) is off.
+ */
+async function profilePlus(env: Env, profileId: string | null): Promise<boolean> {
+  if (!profileId) return false;
+  try {
+    const row = await env.DB.prepare("SELECT plus FROM profiles WHERE id = ?").bind(profileId).first<{ plus: number }>();
+    return row?.plus === 1;
+  } catch (e) {
+    console.error(e);
+    return false;
+  }
 }
 
 /**
@@ -383,6 +399,7 @@ async function deviceHeartbeat(req: Request, env: Env) {
     latestApp: d.profile_id ? await latestApp(env, req) : null,
     // Another TV marked or paused something when this is past the seq this TV last pulled.
     progressSeq: d.profile_id ? await progressSeq(env, d.profile_id) : null,
+    plus: await profilePlus(env, d.profile_id),
   });
 }
 
@@ -1135,6 +1152,17 @@ async function adminAddons(env: Env) {
   return json({ addons: addons.results, purchases: purchases.results, memberships: Object.fromEntries(members.results.map((r) => [r.id, r.membership_until])) });
 }
 
+/** Reads or sets a profile's Family TV+ switch. TVs pick the change up with their next heartbeat. */
+async function adminPlus(req: Request, env: Env, profileId: string) {
+  if (!(await env.DB.prepare("SELECT id FROM profiles WHERE id = ?").bind(profileId).first())) throw new HttpError(404, "profile not found");
+  if (req.method === "PUT") {
+    const b = await body<{ plus?: unknown }>(req);
+    if (typeof b.plus !== "boolean") throw new HttpError(400, "plus must be true or false");
+    await env.DB.prepare("UPDATE profiles SET plus = ? WHERE id = ?").bind(b.plus ? 1 : 0, profileId).run();
+  }
+  return json({ plus: await profilePlus(env, profileId) });
+}
+
 /** Sets when a profile's membership ends (null: no end). Renewing brings owned add-ons back at no charge. */
 async function adminMembership(req: Request, env: Env, profileId: string) {
   const b = await body<{ until?: unknown }>(req);
@@ -1594,6 +1622,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     if (m === "POST" && p === "/api/admin/addons") return adminSaveAddon(req, env, null);
     if (m === "PUT" && (mm = p.match(/^\/api\/admin\/addons\/([a-z0-9][a-z0-9_-]{1,39})$/))) return adminSaveAddon(req, env, mm[1]);
     if (m === "PUT" && (mm = p.match(/^\/api\/admin\/profiles\/([a-f0-9]+)\/membership$/))) return adminMembership(req, env, mm[1]);
+    if (["GET", "PUT"].includes(m) && (mm = p.match(/^\/api\/admin\/profiles\/([a-f0-9]+)\/plus$/))) return adminPlus(req, env, mm[1]);
     if (m === "POST" && (mm = p.match(/^\/api\/admin\/profiles\/([a-f0-9]+)\/addons\/([a-z0-9][a-z0-9_-]{1,39})$/))) return adminProfileAddon(req, env, mm[1], mm[2]);
     if (m === "GET" && p === "/api/admin/panel") return adminPanel(env);
     if (m === "GET" && p === "/api/admin/lines") return adminLines(env, url.searchParams.get("refresh") === "1");

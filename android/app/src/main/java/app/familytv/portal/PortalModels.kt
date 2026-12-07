@@ -67,6 +67,8 @@ data class DeviceConfig(
     val membershipUntil: Long? = null,
     /** Set while the portal has this TV locked; see [app.familytv.sync.TvLock]. */
     val lock: DeviceLock? = null,
+    /** The admin's Family TV+ switch for this TV's profile; see [app.familytv.rdplus.PlusGate]. Missing means off. */
+    val plus: Boolean? = null,
 )
 
 /** "Lock this TV": the message the TV shows full screen while it plays nothing. */
@@ -89,6 +91,8 @@ data class HeartbeatResponse(
     val progressSeq: Long? = null,
     /** Same as [DeviceConfig.lock]; null means unlocked. */
     val lock: DeviceLock? = null,
+    /** Same as [DeviceConfig.plus]. */
+    val plus: Boolean? = null,
 )
 
 data class ReachResult(val url: String, val ok: Boolean, val status: Int?, val ms: Long?, val error: String?)
