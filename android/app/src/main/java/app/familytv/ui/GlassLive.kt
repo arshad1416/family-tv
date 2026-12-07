@@ -482,7 +482,7 @@ internal fun ChannelBrowser(
             Column(Modifier.width(420.gx).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
                 preview(Modifier.fillMaxWidth().height(236.gx))
                 if (shown != null) GuideBox(shown, shown.epgId?.let { progs[it] }.orEmpty(), Modifier.fillMaxWidth().weight(1f).arriveFade(shown, from = 0.35f, rise = false))
-                Text(hint, fontSize = 13.gsp, color = Glass.Dim, maxLines = 2)
+                Text(hint, fontSize = 16.gsp, color = Glass.Dim, maxLines = 2)
             }
         }
     } else if (side) {

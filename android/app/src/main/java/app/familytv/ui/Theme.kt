@@ -127,6 +127,7 @@ fun FamilyTvTheme(content: @Composable () -> Unit) {
  * or on the TV's glass pages ([LocalGlass]) rings it in white, or raises rows and pills as a glass bubble ([Lift.Glow]); OK clicks it. Lighter than tv-material's Surface, which matters in the guide grid.
  * [onLongClick] runs on holding OK or pressing Menu on a remote, and on a long press on touch.
  * [ring] false leaves the focus to [content] to show, as the Rive appearance switch's own glow does.
+ * In Lantern a focused box that is also the chosen one (filled amber) takes a wider cream ring, since amber on amber would not show.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -166,8 +167,11 @@ fun FocusBox(
         selected -> Tv.Raised
         else -> color
     }
+    // Lantern's chosen items are filled amber, where the amber ring would not show: there the ring is cream and wider.
+    val onChosen = glass && Tv.lantern && bg == Glass.Selected
     val ring = when {
         !focused || bubble || !ring -> null
+        onChosen -> Glass.Text
         glass -> Glass.Ring
         outline || Tv.lantern -> Tv.Accent
         else -> null
@@ -211,7 +215,7 @@ fun FocusBox(
                 // No lit face over a slider (outline) or a white pill, which it would wash out.
                 if (lit != null && chosen != null) Modifier.bubbleFace(shape, look, face = !outline && bg != Glass.Selected, { lit.value }, { chosen.value }) else Modifier,
             )
-            .then(if (ring != null) Modifier.border(if (outline) 3.dp else 2.dp, ring, shape) else Modifier)
+            .then(if (ring != null) Modifier.border(if (outline || onChosen) 3.dp else 2.dp, ring, shape) else Modifier)
             .then(
                 if (onLongClick == null) {
                     Modifier.clickable(source, indication = null, onClick = click)

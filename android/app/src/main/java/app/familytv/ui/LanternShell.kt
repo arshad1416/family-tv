@@ -93,7 +93,7 @@ private val TowerIcon: ImageVector by lazy { lanternIcon("Tower", "M9 3h6M8 7h8l
 
 /**
  * The Lantern look's home (design == LANTERN; Classic keeps [GlassHome]): a left rail of Home, Live TV, Sports, Movies,
- * TV Shows, Guide and Settings over each one's page. Right goes from the rail into the page, Back from a page to the
+ * TV Shows, Guide and Settings over each one's page. OK on a rail item opens its page and moves into it, Right goes into the open page, Back from a page to the
  * rail, Back on another item to Home, and Back on Home asks before leaving. Each page keeps its place while another is open.
  * It uses the same shell as the glass home, so every page that reads the shell (search, the dark pages, the bar) works unchanged.
  */
@@ -123,6 +123,13 @@ internal fun LanternHome(vm: MainViewModel, config: DeviceConfig) {
     var anyFocused by remember { mutableStateOf(false) }
     var exitAsk by remember { mutableStateOf(false) }
     val focusRail = { runCatching { railFocus.getValue(dest).requestFocus() } }
+    // OK on a rail item opens its page and moves into it, once the page is there to take focus.
+    var entering by remember { mutableIntStateOf(0) }
+    LaunchedEffect(entering) {
+        if (entering == 0) return@LaunchedEffect
+        // A page still reading its rows has nothing to focus yet: ask until focus has left the rail.
+        repeat(20) { delay(50); runCatching { pageFocus.requestFocus() }; if (!railFocused) return@LaunchedEffect }
+    }
 
     // Back from a page goes to the rail; on the rail it goes to Home, and on Home it asks before leaving.
     BackHandler(enabled = anyFocused && !railFocused && !barHidden.value) { Usage.log(Usage.Action.BACK); focusRail() }
@@ -183,7 +190,7 @@ internal fun LanternHome(vm: MainViewModel, config: DeviceConfig) {
                     // A film's or show's page, with its own header, takes the whole screen.
                     if (!barHidden.value) {
                         LanternRail(
-                            dest, railFocus, pageFocus, { dest = it }, viewer?.name, { picking = true }.takeIf { hasViewers },
+                            dest, railFocus, pageFocus, { dest = it; entering++ }, viewer?.name, { picking = true }.takeIf { hasViewers },
                             Modifier.onFocusChanged { railFocused = it.hasFocus },
                         )
                     }
@@ -238,7 +245,7 @@ private fun LanternPage(dest: LanternDest, vm: MainViewModel, config: DeviceConf
 
 /**
  * The left rail: the lantern mark, then an icon and label for each destination (the chosen one filled amber), and at the foot who is
- * watching when this TV has viewers. Right goes into the page; focus alone doesn't change the page, OK does.
+ * watching when this TV has viewers. Right goes into the page; focus alone doesn't change the page, OK does (and moves into it).
  */
 @Composable
 private fun LanternRail(
@@ -252,7 +259,7 @@ private fun LanternRail(
 ) {
     val shape = RoundedCornerShape(26.gx)
     Column(
-        modifier.width(92.gx).fillMaxHeight().background(Glass.Fill, shape).border(1.dp, Glass.Line, shape)
+        modifier.width(108.gx).fillMaxHeight().background(Glass.Fill, shape).border(1.dp, Glass.Line, shape)
             .focusGroup().padding(vertical = 18.gx),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.gx),
@@ -265,13 +272,13 @@ private fun LanternRail(
             val on = d == selected
             FocusBox(
                 onClick = { onPick(d) }, scale = 1.05f, shape = RoundedCornerShape(16.gx), color = if (on) Glass.Selected else Color.Transparent,
-                modifier = Modifier.size(72.gx, 58.gx).focusRequester(focus.getValue(d)).focusProperties { right = toPage },
+                modifier = Modifier.size(92.gx, 62.gx).focusRequester(focus.getValue(d)).focusProperties { right = toPage },
                 contentAlignment = Alignment.Center,
             ) { focused ->
                 val ink = when { on -> Glass.OnSelected; focused -> Glass.Text; else -> Glass.Dim }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.gx)) {
-                    Icon(d.icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.gx))
-                    Text(d.label, fontSize = 11.gsp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, color = ink)
+                    Icon(d.icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.gx))
+                    Text(d.label, fontSize = 14.gsp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, color = ink)
                 }
             }
         }
