@@ -59,6 +59,10 @@ class SharedStateSyncTest {
         val dad = app.viewers.add(Profile(), "Dad", false)!!
         val kid = app.viewers.add(Profile(), "Mum", false)!!
         app.viewers.setFavourites(kid.id, listOf(FavouriteEntity("live", "s", "1", "CBC", 1)))
+        // Both viewers are shared first, so the other TV's later list is a removal and not a first meeting.
+        pull("", 0)
+        pushed()
+        state.sync()
         pull("""{"key":"viewers","value":[{"id":"${dad.id}","name":"Dad"}],"updatedAt":${System.currentTimeMillis() + 10_000}}""", 1)
         pushed()
         state.sync()

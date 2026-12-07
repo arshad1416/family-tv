@@ -84,8 +84,9 @@ class SharedState(private val app: FamilyTvApp, private val portal: PortalClient
     private fun apply(entries: List<SharedStateEntry>) {
         for (e in SharedStateRules.plan(entries, app.viewers.all().mapTo(HashSet()) { it.id })) {
             val meta = metas[e.key]
-            if (!SharedStateRules.wins(meta, e.updatedAt)) continue
-            if (e.deleted || e.value == null || e.value.isJsonNull) {
+            val gone = e.deleted || e.value == null || e.value.isJsonNull
+            if (!SharedStateRules.wins(meta, e.updatedAt, gone, e.value?.takeUnless { gone }?.let(SharedStateRules::hash))) continue
+            if (gone) {
                 write(e.key, null)
                 metas[e.key] = SharedStateRules.Meta(e.updatedAt, 0, deleted = true)
                 continue
