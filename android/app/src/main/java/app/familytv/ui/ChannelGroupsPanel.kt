@@ -32,6 +32,7 @@ internal fun ChannelGroupsPanel() {
     val canEdit = remember(viewerTick) { lists.canEdit() }
     var name by remember { mutableStateOf("") }
     var renaming by remember { mutableStateOf<ChannelGroup?>(null) }
+    var creating by remember { mutableStateOf(false) }
     Panel {
         Text("Channel groups", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         if (!canEdit) {
@@ -57,17 +58,20 @@ internal fun ChannelGroupsPanel() {
                 )
             })
         }
-        if (renaming != null || setup.groups.size < ChannelSetupRules.MAX_GROUPS) {
+        val target = renaming
+        if (target != null || creating) {
             NameField(name, Modifier) { name = it.take(ChannelSetupRules.MAX_NAME) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val target = renaming
                 if (target == null) {
-                    TvButton("Create group", { lists.createGroup(name); name = "" }, enabled = name.isNotBlank())
+                    TvButton("Create group", { lists.createGroup(name); name = ""; creating = false }, enabled = name.isNotBlank())
                 } else {
                     TvButton("Save name", { lists.renameGroup(target.id, name); renaming = null; name = "" }, enabled = name.isNotBlank())
-                    TvButton("Cancel", { renaming = null; name = "" })
                 }
+                TvButton("Cancel", { renaming = null; creating = false; name = "" })
             }
+        } else if (setup.groups.size < ChannelSetupRules.MAX_GROUPS) {
+            // The name field only appears on asking, so Settings has one text field to move through, not two.
+            TvButton("New group", { creating = true })
         }
         val hidden = setup.hidden
         if (hidden.isNotEmpty()) {
