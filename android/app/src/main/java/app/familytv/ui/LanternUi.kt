@@ -63,7 +63,8 @@ internal fun LanternEyebrow(text: String, modifier: Modifier = Modifier, color: 
 }
 
 /**
- * A rounded chip. Focused: the amber edge alone. Picked: the whole chip filled amber with dark text. The focus
+ * A rounded chip. Focused: the amber edge alone. Picked: the whole chip filled amber with dark text, and a cream edge
+ * while focused, so focus still shows on it. The focus
  * ring and raised fill [FocusBox] would add are off, so the edge and the fill are the only signals.
  */
 @Composable
@@ -80,7 +81,7 @@ internal fun LanternChip(
         onClick = onClick, onFocus = onFocus, shape = shape, scale = 1.04f, color = if (selected) LanternAmber else Glass.Fill,
         outline = true, ring = false, modifier = modifier, contentAlignment = Alignment.Center,
     ) { focused ->
-        Box(Modifier.border(2.dp, if (selected || focused) LanternAmber else Glass.Line, shape), contentAlignment = Alignment.Center) {
+        Box(Modifier.border(2.dp, if (selected && focused) Glass.Text else if (selected || focused) LanternAmber else Glass.Line, shape), contentAlignment = Alignment.Center) {
             Text(
                 text, Modifier.padding(horizontal = (if (small) 16 else 18).gx, vertical = (if (small) 6 else 8).gx),
                 fontSize = (if (small) 14 else 15).gsp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
