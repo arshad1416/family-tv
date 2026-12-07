@@ -72,6 +72,7 @@ import app.familytv.usage.TrackScreen
 import app.familytv.usage.Usage
 import app.familytv.usage.rememberSearchLog
 import app.familytv.user.ChannelGroup
+import app.familytv.user.ChannelSetup
 import app.familytv.user.Favourites
 import app.familytv.user.FavouriteEntity
 import coil.compose.AsyncImage
