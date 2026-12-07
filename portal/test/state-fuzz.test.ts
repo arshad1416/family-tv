@@ -117,6 +117,8 @@ describe("pushing state under hostile input", () => {
     await push(env, [{ key: "reminders", value: ["wrong clock"], updatedAt: 9e15 }]);
     const first = await pull(env);
     expect(first.entries[0].updatedAt).toBeLessThanOrEqual(Date.now() + 5 * 60 * 1000 + 1000);
+    // The clamp follows the portal's clock, so a push in the same millisecond would tie with the first.
+    await new Promise((resolve) => setTimeout(resolve, 5));
     await push(env, [{ key: "reminders", value: ["later"], updatedAt: Date.now() + 10 * 60 * 1000 }]);
     expect((await pull(env)).entries.find((e) => e.key === "reminders")!.value).toEqual(["later"]);
   });
