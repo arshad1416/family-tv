@@ -3,6 +3,7 @@ package app.familytv.ui
 import androidx.annotation.DrawableRes
 import app.familytv.R
 import app.familytv.data.CategoryEntity
+import app.familytv.data.ChannelEntity
 import app.familytv.data.Names
 import app.familytv.iptv.SeriesTitles
 
@@ -187,6 +188,30 @@ fun orderCountries(count: Map<String, Int>): List<String> =
     count.keys.sortedWith(
         compareBy<String>({ it == OTHER_COUNTRY }, { LEADING_COUNTRIES.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { -(count[it] ?: 0) }, { it }),
     )
+
+/**
+ * The broadcast networks that lead a country's channels under All Countries, in this order. Each
+ * pattern is matched at the start of the channel's name without its country prefix ("CA| CBC Toronto HD").
+ */
+private val NETWORKS: Map<String, List<Regex>> = mapOf(
+    "Canada" to listOf(
+        "CBC", "CTV ?2?", "GLOBAL", "CITY ?TV|CITY", "OMNI", "CHCH", "TVO", "ICI|RADIO[- ]CANADA|SRC", "TVA", "NOOVO",
+    ),
+    // The networks' own sports, news and business channels are cable channels, not the network.
+    "USA" to listOf("ABC", "CBS", "NBC", "FOX", "PBS", "(?:THE )?CW").map { "(?:$it)(?! (?:SPORTS?|NEWS|BUSINESS|DEPORTES|SOCCER|WEATHER|GOLF)\\b)" },
+).mapValues { (_, names) -> names.map { Regex("""^\W*(?:$it)\b""", RegexOption.IGNORE_CASE) } }
+
+/**
+ * [channels] of [country] with the broadcast networks first, each network's channels together (every
+ * CBC, then every CTV, then Global…) and in name order; the rest follow in the order they came
+ * (so the provider's Prime and cable lists come after). Countries with no network list are unchanged.
+ */
+fun networksFirst(country: String?, channels: List<ChannelEntity>): List<ChannelEntity> {
+    val networks = NETWORKS[country] ?: return channels
+    val grouped = channels.groupBy { c -> Names.channel(c.name).let { n -> networks.indexOfFirst { it.containsMatchIn(n) } } }
+    val byName = compareBy<ChannelEntity, String>(String.CASE_INSENSITIVE_ORDER) { Names.channel(it.name) }
+    return networks.indices.flatMap { grouped[it].orEmpty().sortedWith(byName) } + grouped[-1].orEmpty()
+}
 
 /** The categories of [cats] in [provider]. */
 fun providerCategories(cats: List<CategoryEntity>, provider: Provider): List<CategoryEntity> = cats.filter { provider.matches(it.name) }

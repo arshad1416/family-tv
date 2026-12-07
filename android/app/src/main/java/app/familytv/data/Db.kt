@@ -137,6 +137,9 @@ data class ProgrammeEntity(
 
 data class NowNext(val epgId: String, val title: String, val start: Long, val stop: Long)
 
+/** How many channels a live category holds. */
+data class CategoryCount(val sourceId: String, val categoryId: String, val n: Int)
+
 /** What a channel is showing right now, with what the Sports tab needs to tell the sport and Live or Replay. */
 data class OnAir(
     val epgId: String,
@@ -188,6 +191,8 @@ interface CatalogDao {
     @Query("SELECT * FROM categories WHERE kind = :kind ORDER BY sourceId, sort, name") fun categories(kind: String): Flow<List<CategoryEntity>>
     @Query("SELECT * FROM channels WHERE categoryId = :categoryId AND sourceId = :sourceId ORDER BY num, name") fun channels(sourceId: String, categoryId: String): Flow<List<ChannelEntity>>
     @Query("SELECT * FROM channels WHERE sourceId = :sourceId AND categoryId IN (:categoryIds)") suspend fun channelsIn(sourceId: String, categoryIds: List<String>): List<ChannelEntity>
+    /** Every live category's channel count in one pass, so Live TV can list countries without reading the channels. */
+    @Query("SELECT sourceId, categoryId, COUNT(*) AS n FROM channels GROUP BY sourceId, categoryId") suspend fun channelCounts(): List<CategoryCount>
     @Query("SELECT * FROM channels ORDER BY sourceId, num, name LIMIT :limit OFFSET :offset") suspend fun allChannels(limit: Int, offset: Int): List<ChannelEntity>
     @Query("SELECT * FROM channels WHERE sourceId = :sourceId LIMIT 1") suspend fun anyChannel(sourceId: String): ChannelEntity?
     /** Channels whose [ChannelEntity.searchText] matches [pattern] ("% ctv%"), to find a channel's other versions. */
