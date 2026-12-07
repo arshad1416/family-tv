@@ -62,6 +62,13 @@ internal fun askRecord(
         return
     }
     val scheduled = start != null && start > now
+    if (scheduled && !RecordingAlarms.canSchedule(ctx)) {
+        AlertDialog.Builder(activity).setTitle("This TV won't allow timed recordings")
+            .setMessage("Family TV isn't allowed to set alarms on this TV, so a recording can't start by itself. You can allow it in the TV's settings, or record the programme with Record now when it starts.")
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Open settings") { _, _ -> runCatching { ctx.startActivity(RecordingAlarms.allowIntent(ctx)) } }.show()
+        return
+    }
     val from = if (scheduled) RecordingRules.startFor(start!!, now) else now
     val to = if (scheduled) RecordingRules.stopFor(programmeStop ?: (start!! + RecordingRules.NOW_DEFAULT_MS)) else RecordingRules.nowStop(now, programmeStop)
     if (!scheduled) store.active()?.let {
