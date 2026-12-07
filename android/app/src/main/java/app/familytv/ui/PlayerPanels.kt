@@ -46,6 +46,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -285,8 +287,10 @@ private fun InfoBlock(s: InfoSection) {
 }
 
 /**
- * Captions, audio/video and info buttons shown with the player controls. On TV, D-pad up from the
- * controls lands here and down goes back ([onLeave]); on touch they are 56dp round buttons.
+ * Skip ahead, captions, audio/video and info buttons shown with the player controls. On TV, D-pad
+ * up from the controls lands on captions and down goes back ([onLeave]); on touch they are 56dp
+ * round buttons. The skips stand in for "skip intro" and "skip credits", which a line's files
+ * carry no marks for.
  */
 @Composable
 fun PlayerButtons(
@@ -295,6 +299,7 @@ fun PlayerButtons(
     onCaptions: () -> Unit,
     onTracks: () -> Unit,
     onInfo: () -> Unit,
+    onSkip: (Long) -> Unit,
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -304,9 +309,24 @@ fun PlayerButtons(
         },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        for (seconds in SKIPS_S) SkipButton(seconds) { onSkip(seconds * 1000L) }
         CaptionButton(tracks.captionsOn, Modifier.focusRequester(first), onCaptions)
         RoundIcon(Icons.Filled.Settings, "Picture and sound", onClick = onTracks)
         RoundIcon(Icons.Filled.Info, "Stream info", onClick = onInfo)
+    }
+}
+
+/** How far each skip button jumps ahead, in seconds. */
+private val SKIPS_S = listOf(10, 30)
+
+/** "+30" in a round button: jumps that many seconds ahead. */
+@Composable
+private fun SkipButton(seconds: Int, onClick: () -> Unit) {
+    FocusBox(
+        onClick = onClick, color = Color(0x99000000), shape = CircleShape, contentAlignment = Alignment.Center,
+        modifier = Modifier.size(56.dp).semantics { contentDescription = "Skip $seconds seconds" },
+    ) { focused ->
+        Text("+$seconds", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (focused) Tv.Text else Tv.Muted)
     }
 }
 
