@@ -334,7 +334,7 @@ private fun HomePage(vm: MainViewModel, profile: Profile, onNavigate: (Page) -> 
 
     val liveCats = categories(profile, Kind.LIVE)
     val liveCat = liveCats.firstOrNull()
-    val channels by remember(liveCat) { liveCat?.let { dao.channels(it.sourceId, it.categoryId) } ?: flowOf(emptyList()) }.collectAsState(initial = emptyList())
+    val channels by remember(liveCat) { (liveCat?.let { dao.channels(it.sourceId, it.categoryId) } ?: flowOf(emptyList())).withoutHidden(ctx) }.collectAsState(initial = emptyList())
     val onNow = remember(channels) { channels.take(30) }
     val progs = rememberProgrammes(onNow)
 

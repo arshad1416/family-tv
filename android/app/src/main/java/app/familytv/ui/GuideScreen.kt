@@ -104,9 +104,10 @@ fun GuideScreen(vm: MainViewModel, profile: Profile) {
     LaunchedEffect(cats) { if (cat == null || cat !in cats) cat = visible.firstOrNull() }
     val favs = rememberFavourites()
     val favKeys = rememberFavouriteKeys(favs)
-    val favChannels = rememberFavouriteChannels(favs, visible)
+    val setup = rememberChannelSetup()
+    val favChannels = rememberFavouriteChannels(favs, visible).let { all -> remember(all, setup) { all.withoutHidden(setup) } }
     val inCategory by remember(cat) {
-        cat?.takeUnless { it.isFavourites }?.let { ctx.app.db.catalog().channels(it.sourceId, it.categoryId) } ?: flowOf(emptyList())
+        (cat?.takeUnless { it.isFavourites }?.let { ctx.app.db.catalog().channels(it.sourceId, it.categoryId) } ?: flowOf(emptyList())).withoutHidden(ctx)
     }.collectAsState(initial = emptyList())
     val showingFavourites = cat?.isFavourites == true
     val listed = if (showingFavourites) favChannels else inCategory

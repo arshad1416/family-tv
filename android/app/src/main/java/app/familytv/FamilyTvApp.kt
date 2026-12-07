@@ -27,6 +27,7 @@ import app.familytv.trailer.MediaExtras
 import app.familytv.trailer.MostVoted
 import app.familytv.trakt.Trakt
 import app.familytv.usage.Usage
+import app.familytv.user.ChannelLists
 import app.familytv.user.Favourites
 import app.familytv.user.GlassPrefs
 import app.familytv.user.LastChannels
@@ -69,6 +70,7 @@ class FamilyTvApp : Application(), ImageLoaderFactory {
     val liveScores by lazy { LiveScores(portal) }
     val sportLabels by lazy { SportNowLabels(portal) }
     val viewers by lazy { Viewers(this) }
+    val channelLists by lazy { ChannelLists(this, viewers) }
     /** TMDB's most-voted films and shows, for the order of search results. */
     val mostVoted by lazy { MostVoted(File(filesDir, "most_voted.json")) }
     /** The parental PIN was entered (Settings or Adult Content): adult content opens without it until the app restarts. */

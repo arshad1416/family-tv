@@ -79,13 +79,14 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
     val series = keys(categories(profile, Kind.SERIES))
     val q = query.trim()
     val log = rememberSearchLog()
-    val results by produceState(Results(), q, live, movies, series) {
+    val setup = rememberChannelSetup()
+    val results by produceState(Results(), q, live, movies, series, setup) {
         delay(300) // let typing settle
         value = if (q.length < 2) Results() else {
             val m = dao.searchMovies(q, LIMIT * 3).filter { (it.sourceId to it.categoryId) in movies }.take(LIMIT)
             val s = dao.searchSeries(q, LIMIT * 3).filter { (it.sourceId to it.categoryId) in series }.take(LIMIT)
             Results(
-                dao.searchChannels(q, LIMIT * 3).filter { (it.sourceId to it.categoryId) in live }.take(LIMIT),
+                dao.searchChannels(q, LIMIT * 3).filter { (it.sourceId to it.categoryId) in live }.withoutHidden(setup).take(LIMIT),
                 m, s,
             )
         }

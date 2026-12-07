@@ -1,0 +1,119 @@
+package app.familytv.user
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.google.gson.Gson
+import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** A live channel as hidden or grouped: its line, its stream, and its name for showing it in Settings once the list is gone. */
+data class ListedChannel(val sourceId: String = "", val streamId: String = "", val name: String = "") {
+    val key get() = "$sourceId/$streamId"
+}
+
+/** A named set of channels ("Dad's news"), in the order they were added. */
+data class ChannelGroup(val id: String = "", val name: String = "", val channels: List<ListedChannel> = emptyList())
+
+/** What one viewer hid and grouped: [hidden] channels leave every list, [groups] come after Favourites in creation order. */
+data class ChannelSetup(val hidden: List<ListedChannel> = emptyList(), val groups: List<ChannelGroup> = emptyList()) {
+    fun isHidden(sourceId: String, streamId: String) = hidden.any { it.sourceId == sourceId && it.streamId == streamId }
+
+    fun group(id: String) = groups.firstOrNull { it.id == id }
+}
+
+/** The edits to a [ChannelSetup], pure so they can be tested; each returns the setup unchanged when the edit isn't allowed. */
+object ChannelSetupRules {
+    const val MAX_GROUPS = 20
+    const val MAX_CHANNELS = 300
+    const val MAX_NAME = 24
+    private const val MAX_HIDDEN = 2000
+
+    fun cleanName(name: String) = name.trim().take(MAX_NAME)
+
+    /** [channels] without the ones [setup] hides. */
+    fun <T> visible(setup: ChannelSetup, channels: List<T>, source: (T) -> String, stream: (T) -> String, keep: String? = null): List<T> =
+        if (setup.hidden.isEmpty()) channels
+        else setup.hidden.mapTo(HashSet()) { it.key }.let { keys -> channels.filterNot { stream(it) != keep && "${source(it)}/${stream(it)}" in keys } }
+
+    fun hide(setup: ChannelSetup, ch: ListedChannel): ChannelSetup =
+        if (setup.isHidden(ch.sourceId, ch.streamId) || setup.hidden.size >= MAX_HIDDEN) setup else setup.copy(hidden = setup.hidden + ch)
+
+    fun unhide(setup: ChannelSetup, ch: ListedChannel): ChannelSetup = setup.copy(hidden = setup.hidden.filterNot { it.key == ch.key })
+
+    /** A new empty group, unless the name is blank, taken (ignoring case) or there are already [MAX_GROUPS]. */
+    fun createGroup(setup: ChannelSetup, name: String, id: String = UUID.randomUUID().toString()): ChannelSetup {
+        val clean = cleanName(name)
+        if (clean.isEmpty() || setup.groups.size >= MAX_GROUPS || setup.groups.any { it.name.equals(clean, ignoreCase = true) }) return setup
+        return setup.copy(groups = setup.groups + ChannelGroup(id, clean))
+    }
+
+    fun renameGroup(setup: ChannelSetup, id: String, name: String): ChannelSetup {
+        val clean = cleanName(name)
+        if (clean.isEmpty() || setup.groups.any { it.id != id && it.name.equals(clean, ignoreCase = true) }) return setup
+        return setup.copy(groups = setup.groups.map { if (it.id == id) it.copy(name = clean) else it })
+    }
+
+    fun deleteGroup(setup: ChannelSetup, id: String): ChannelSetup = setup.copy(groups = setup.groups.filterNot { it.id == id })
+
+    /** Adds [ch] to the end of group [id]; a channel already in it, or a full group ([MAX_CHANNELS]), changes nothing. */
+    fun addToGroup(setup: ChannelSetup, id: String, ch: ListedChannel): ChannelSetup = setup.copy(
+        groups = setup.groups.map { g -> if (g.id != id || g.channels.size >= MAX_CHANNELS || g.channels.any { it.key == ch.key }) g else g.copy(channels = g.channels + ch) },
+    )
+
+    fun removeFromGroup(setup: ChannelSetup, id: String, ch: ListedChannel): ChannelSetup = setup.copy(
+        groups = setup.groups.map { g -> if (g.id == id) g.copy(channels = g.channels.filterNot { it.key == ch.key }) else g },
+    )
+}
+
+/**
+ * Channels a viewer hid and the named groups they made, kept on this TV for each viewer (the TV's own
+ * when nobody is picked). A kids viewer sees what a parent set up for them but can't change it
+ * ([canEdit]); editing a kids viewer's lists from a parent's view comes later. Hidden channels leave
+ * Live TV, Favourites, search, Sports, the guide and Up/Down zapping.
+ */
+class ChannelLists(
+    private val prefs: SharedPreferences,
+    private val viewers: Viewers,
+) {
+    constructor(context: Context, viewers: Viewers) : this(context.getSharedPreferences("channel_lists", Context.MODE_PRIVATE), viewers)
+
+    private val gson = Gson()
+    private val _changes = MutableStateFlow(0)
+
+    /** Bumps on every edit. The viewer picked also changes what [setup] returns, so watch [Viewers.changes] too. */
+    val changes: StateFlow<Int> = _changes
+
+    /** A kids viewer can't hide, unhide or group channels. */
+    fun canEdit() = viewers.current()?.kids != true
+
+    /** What the viewer picked on this TV has set up. */
+    fun setup(): ChannelSetup = read(key())
+
+    fun hide(ch: ListedChannel) = edit { ChannelSetupRules.hide(it, ch) }
+    fun unhide(ch: ListedChannel) = edit { ChannelSetupRules.unhide(it, ch) }
+    fun createGroup(name: String) = edit { ChannelSetupRules.createGroup(it, name) }
+    fun renameGroup(id: String, name: String) = edit { ChannelSetupRules.renameGroup(it, id, name) }
+    fun deleteGroup(id: String) = edit { ChannelSetupRules.deleteGroup(it, id) }
+    fun addToGroup(id: String, ch: ListedChannel) = edit { ChannelSetupRules.addToGroup(it, id, ch) }
+    fun removeFromGroup(id: String, ch: ListedChannel) = edit { ChannelSetupRules.removeFromGroup(it, id, ch) }
+
+    /** [channels] without the hidden ones, for code that reads lists off the main thread. */
+    fun <T> visible(channels: List<T>, source: (T) -> String, stream: (T) -> String, keep: String? = null): List<T> =
+        ChannelSetupRules.visible(setup(), channels, source, stream, keep)
+
+    private fun edit(change: (ChannelSetup) -> ChannelSetup) {
+        if (!canEdit()) return
+        val k = key()
+        val now = read(k)
+        val next = change(now)
+        if (next == now) return
+        prefs.edit().putString(k, gson.toJson(next)).apply()
+        _changes.value++
+    }
+
+    private fun read(key: String): ChannelSetup =
+        prefs.getString(key, null)?.let { runCatching { gson.fromJson(it, ChannelSetup::class.java) }.getOrNull() } ?: ChannelSetup()
+
+    private fun key() = "setup/" + (viewers.current()?.id ?: "tv")
+}

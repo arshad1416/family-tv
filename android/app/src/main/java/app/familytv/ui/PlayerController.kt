@@ -337,10 +337,11 @@ class PlayerController(
             scope.launch {
                 val src = intent.getStringExtra(EXTRA_SOURCE) ?: return@launch host.close()
                 val cat = intent.getStringExtra(EXTRA_CATEGORY) ?: return@launch host.close()
-                channels = app.db.catalog().channels(src, cat).first()
+                val stream = intent.getStringExtra(EXTRA_STREAM)
+                // Hidden channels leave the Up/Down list, but one asked for by name still plays.
+                channels = app.channelLists.visible(app.db.catalog().channels(src, cat).first(), { it.sourceId }, { it.streamId }, keep = stream)
                 playingList = src to cat
                 guideBack.isEnabled = !touch && channels.isNotEmpty()
-                val stream = intent.getStringExtra(EXTRA_STREAM)
                 index = channels.indexOfFirst { it.streamId == stream }.takeIf { it >= 0 }
                     ?: intent.getIntExtra(EXTRA_INDEX, 0).coerceIn(0, (channels.size - 1).coerceAtLeast(0))
                 playChannel()
@@ -1047,14 +1048,15 @@ class PlayerController(
      */
     private fun previousChannel() {
         val p = profile ?: return
-        val prev = app.lastChannels.previous(p) ?: return showBanner(index)
+        val hidden = app.channelLists.setup()
+        val prev = app.lastChannels.previous(p) { hidden.isHidden(it.sourceId, it.streamId) } ?: return showBanner(index)
         scope.launch {
             val list: ListKey = prev.sourceId to prev.categoryId
             val dao = app.db.catalog()
             val list0 = when {
                 list == playingList -> channels
                 visibleCategories(dao.categoryList(Kind.LIVE), p, adultLive = adultOpen(p, app.adultUnlocked.value))
-                    .any { it.sourceId == prev.sourceId && it.categoryId == prev.categoryId } -> dao.channels(prev.sourceId, prev.categoryId).first()
+                    .any { it.sourceId == prev.sourceId && it.categoryId == prev.categoryId } -> app.channelLists.visible(dao.channels(prev.sourceId, prev.categoryId).first(), { it.sourceId }, { it.streamId })
                 else -> emptyList()
             }
             val i = list0.indexOfFirst { it.streamId == prev.streamId }

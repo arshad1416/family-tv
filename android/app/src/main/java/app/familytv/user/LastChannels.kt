@@ -39,9 +39,9 @@ class LastChannels(private val prefs: SharedPreferences) {
     fun recent(profile: Profile): List<ChannelRef> =
         all(key(profile)).filter { ref -> profile.sources.any { it.id == ref.sourceId } }
 
-    /** The channel that played before the current one, if it's still on one of the profile's lines. */
-    fun previous(profile: Profile): ChannelRef? =
-        all(key(profile)).getOrNull(1)?.takeIf { ref -> profile.sources.any { it.id == ref.sourceId } }
+    /** The channel that played before the current one, if it's still on one of the profile's lines; one [skip] says no to (a hidden channel) is passed over for the one before it. */
+    fun previous(profile: Profile, skip: (ChannelRef) -> Boolean = { false }): ChannelRef? =
+        all(key(profile)).drop(1).firstOrNull { ref -> profile.sources.any { it.id == ref.sourceId } && !skip(ref) }
 
     private fun all(key: String): List<ChannelRef> =
         prefs.getString("$key/recent", null)?.split(LIST_SEP)?.mapNotNull(::read)
