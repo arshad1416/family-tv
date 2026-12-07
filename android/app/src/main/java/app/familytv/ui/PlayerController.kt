@@ -160,7 +160,7 @@ class PlayerController(
     private var hideOverlay: Job? = null
 
     private var channels by mutableStateOf<List<ChannelEntity>>(emptyList())
-    /** Which list [channels] is: the category it was opened from, or one picked in the big guide. */
+    /** Which list [channels] is: the category it was opened from, one picked in the big guide, or [PICKED_LIST]. */
     private var playingList by mutableStateOf<ListKey>("" to "")
     private var index = 0
     /** The channel actually playing: [channels]`[index]`, or the version of it Settings' Stream quality prefers. */
@@ -392,10 +392,12 @@ class PlayerController(
                 val cat = intent.getStringExtra(EXTRA_CATEGORY) ?: return@launch host.close()
                 val stream = intent.getStringExtra(EXTRA_STREAM)
                 // Hidden channels leave the Up/Down list, but one asked for by name still plays.
-                channels = app.channelLists.visible(app.db.catalog().channels(src, cat).first(), { it.sourceId }, { it.streamId }, keep = stream?.let { "$src/$it" })
-                playingList = src to cat
+                // Picked from a list on screen (Favourites, a group, Networks first, a sport, search): Up and Down zap through that list.
+                val picked = ZapList.take(src, stream)
+                channels = app.channelLists.visible(picked ?: app.db.catalog().channels(src, cat).first(), { it.sourceId }, { it.streamId }, keep = stream?.let { "$src/$it" })
+                playingList = if (picked != null) PICKED_LIST else src to cat
                 guideBack.isEnabled = !touch && channels.isNotEmpty()
-                index = channels.indexOfFirst { it.streamId == stream }.takeIf { it >= 0 }
+                index = channels.indexOfFirst { it.sourceId == src && it.streamId == stream }.takeIf { it >= 0 }
                     ?: intent.getIntExtra(EXTRA_INDEX, 0).coerceIn(0, (channels.size - 1).coerceAtLeast(0))
                 intent.getLongExtra(EXTRA_REPLAY_START, 0L).takeIf { it > 0 }?.let { s ->
                     pendingReplay = Triple(s, intent.getLongExtra(EXTRA_REPLAY_STOP, s), intent.getStringExtra(EXTRA_REPLAY_TITLE).orEmpty())
@@ -1205,22 +1207,24 @@ class PlayerController(
 
     /**
      * Left: back to the channel that played before this one, in its own category, which Up and
-     * Down then zap through. With none (or it's gone, hidden or locked), just the info bar.
+     * Down then zap through (or in the list picked on screen, while that holds it). With none (or it's gone, hidden or locked), just the info bar.
      */
     private fun previousChannel() {
         val p = profile ?: return
         val hidden = app.channelLists.setup()
         val prev = app.lastChannels.previous(p) { hidden.isHidden(it.sourceId, it.streamId) } ?: return showBanner(index)
         scope.launch {
-            val list: ListKey = prev.sourceId to prev.categoryId
             val dao = app.db.catalog()
+            // A list picked on screen keeps being the Up/Down list while the last channel is in it.
+            val here = playingList == PICKED_LIST && channels.any { it.sourceId == prev.sourceId && it.streamId == prev.streamId }
+            val list: ListKey = if (here) PICKED_LIST else prev.sourceId to prev.categoryId
             val list0 = when {
                 list == playingList -> channels
                 visibleCategories(dao.categoryList(Kind.LIVE), p, adultLive = adultOpen(p, app.adultUnlocked.value))
                     .any { it.sourceId == prev.sourceId && it.categoryId == prev.categoryId } -> app.channelLists.visible(dao.channels(prev.sourceId, prev.categoryId).first(), { it.sourceId }, { it.streamId })
                 else -> emptyList()
             }
-            val i = list0.indexOfFirst { it.streamId == prev.streamId }
+            val i = list0.indexOfFirst { it.sourceId == prev.sourceId && it.streamId == prev.streamId }
             if (i < 0) return@launch showBanner(index)
             if (list != playingList) {
                 channels = list0
@@ -1369,6 +1373,8 @@ class PlayerController(
     }
 
     companion object {
+        /** [playingList] while [channels] is a list picked on screen ([ZapList]) rather than one category. */
+        private val PICKED_LIST: ListKey = "" to "picked"
         const val EXTRA_URL = "url"
         /** Optional: the recording being played, so it resumes and remembers where the viewer stopped. */
         const val EXTRA_RECORDING = "recording"

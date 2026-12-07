@@ -191,7 +191,7 @@ private fun MiniGuide(channels: List<ChannelEntity>, playing: Int, programmes: M
         Text("Channels", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
         Text(if (focusPlaying) "OK to watch · Back to close" else "Tap to watch · Back to close", fontSize = 13.sp, color = Tv.Muted, modifier = Modifier.padding(start = 8.dp, bottom = 14.dp))
         LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
-            itemsIndexed(channels, key = { _, c -> c.streamId }) { i, c ->
+            itemsIndexed(channels, key = { _, c -> "${c.sourceId}/${c.streamId}" }) { i, c ->
                 val cur = programmes[c.epgId].nowAndNext(now).first
                 FocusBox(
                     onClick = { onTune(i) },
