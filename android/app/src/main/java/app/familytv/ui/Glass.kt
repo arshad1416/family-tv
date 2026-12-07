@@ -128,7 +128,8 @@ object Glass {
     val Soft: Color @Composable @ReadOnlyComposable get() = p.soft
     val Dim: Color @Composable @ReadOnlyComposable get() = p.dim
     val Faint: Color @Composable @ReadOnlyComposable get() = p.faint
-    val Live = Color(0xFFE0242B)
+    /** The LIVE red; Lantern's is a warmer coral. */
+    val Live: Color get() = if (Tv.lantern) Color(0xFFFF6B5E) else Color(0xFFE0242B)
 
     /** What [FocusBox] paints on glass pages: the [Tv] panel colours become glass, focus a white wash. */
     @Composable
@@ -176,6 +177,15 @@ class GlassPalette(
             selected = Color(0xEBFFFFFF), selectedSoft = Color(0x24FFFFFF), onSelected = Color(0xFF0B0F18), ring = Color(0xF2FFFFFF),
             text = Color(0xFFF5F7FA), soft = Color(0xE6F5F7FA), dim = Color(0xC7F5F7FA), faint = Color(0xB3F5F7FA),
             top = Color(0xFF151B28), middle = Color(0xFF10141D), bottom = Color(0xFF07090F), glow = 0.30f,
+        )
+
+        /** Lantern: warm near-black, cream text, amber ring. Dark only, so Appearance is ignored while it's on. */
+        val Lantern = GlassPalette(
+            fill = Color(0xFF1C1916), raised = Color(0xFF27221C), raisedAlt = Color(0xFF2E2820), focus = Color(0xFF33291E),
+            line = Color(0xFF3A342C), lineSoft = Color(0xFF2E2923), panel = Color(0xFF1C1916), panelLine = Color(0xFF3A342C),
+            selected = Color(0xFFFFB547), selectedSoft = Color(0x33FFB547), onSelected = Color(0xFF12100E), ring = Color(0xFFFFB547),
+            text = Color(0xFFF4EFE7), soft = Color(0xE6F4EFE7), dim = Color(0xFFB0A79A), faint = Color(0xFF8E8579),
+            top = Color(0xFF1C1916), middle = Color(0xFF12100E), bottom = Color(0xFF0C0B09), glow = 0.12f,
         )
 
         /** The mockup's "Light mode" board: frosted white panels and dark text on a pale gradient. */

@@ -8,12 +8,15 @@ import androidx.compose.ui.graphics.Color
  * title like "ENDED: …", "Replay" or "Coming up" decides; any other programme on now is LIVE.
  * Pure, unit tested.
  */
-enum class EventStatus(val label: String, val color: Color) {
-    Live("LIVE", Glass.Live),
+enum class EventStatus(val label: String, private val fixed: Color?) {
+    Live("LIVE", null),
     Replay("REPLAY", Color(0xFFB7791F)),
     Upcoming("UPCOMING", Color(0xFF2563EB)),
     Ended("ENDED", Color(0xFF4B5563)),
     ;
+
+    /** The badge colour; Live follows the design (Lantern's coral), so it is read when drawn. */
+    val color: Color get() = fixed ?: Glass.Live
 
     companion object {
         private val ENDED = Regex("""(?i)\b(ended|full[ -]time|final score)\b|\bFT\b""")
