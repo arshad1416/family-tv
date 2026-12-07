@@ -74,6 +74,11 @@ passwords on a remote, and when a TV goes black the portal tells you why.
   order you made them; an empty one says *Hold OK on a channel to add it.* In Settings, *Channel groups* makes,
   renames and deletes groups, takes channels out of them and unhides channels. Each viewer has their own, kept
   on this TV; a kids viewer sees the groups made for them but can't hide, unhide or group anything.
+- **Search what's on:** the top bar's search on Live TV and Sports, and the Search page, also search the guide
+  (now to a week ahead) by programme or episode title, matching like channel search (case, accents, "&" and
+  "and", "spiderman" for Spider-Man). Results show the programme, its channel, the day and time, and *Live now*;
+  OK plays a live one, and on a later one offers *Go to channel* and *Remind me* (reminders come next). Hidden
+  channels, hidden categories, the parental lock and kids viewers apply as for channel search.
 - **Categories** (next to Home): choose Live TV, Movies or Series, then one of its categories. Each
   section ends with *Adult Content*, which holds the adult categories. It asks for the profile's
   parental PIN, and once it's entered (there or under Settings' *Enter PIN*) it opens without asking

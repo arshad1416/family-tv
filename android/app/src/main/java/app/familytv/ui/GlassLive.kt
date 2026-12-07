@@ -64,6 +64,7 @@ import app.familytv.data.CategoryEntity
 import app.familytv.data.ChannelEntity
 import app.familytv.data.Kind
 import app.familytv.data.NowNext
+import app.familytv.data.ProgrammeHit
 import app.familytv.data.displayName
 import app.familytv.data.searchChannels
 import app.familytv.portal.Profile
@@ -552,7 +553,7 @@ private fun AirTagPill(tag: AirTag) {
     )
 }
 
-private val LIVE_RED = Color(0xFFD93025)
+private val LIVE_RED = LiveRed
 
 /**
  * The mini guide timeline (backlog item 19): the next two hours from [minute], one segment per
@@ -585,6 +586,7 @@ private fun ChannelSearch(profile: Profile, q: String, sports: Boolean) {
     var results by remember { mutableStateOf<List<ChannelEntity>?>(null) }
     val log = rememberSearchLog()
     val setup = rememberChannelSetup()
+    val onTv by rememberProgrammeHits(q, keys, setup)
     LaunchedEffect(q, keys, setup) {
         delay(300) // let typing settle
         val found = dao.searchChannels(q, SEARCH_LIMIT * 3).filter { (it.sourceId to it.categoryId) in keys }.withoutHidden(setup).take(SEARCH_LIMIT)
@@ -592,8 +594,41 @@ private fun ChannelSearch(profile: Profile, q: String, sports: Boolean) {
         log.settled(q, found.size)
     }
     val r = results ?: return
-    if (r.isEmpty()) return EmptyState("No matches for \"$q\".")
-    ChannelBrowser(r, favKeys, Modifier.fillMaxSize(), side = true, header = "Results", entry = true) { log.picked(it) }
+    if (r.isEmpty() && onTv.isEmpty()) return EmptyState("No matches for \"$q\".")
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.gx)) {
+        if (r.isNotEmpty()) ChannelBrowser(r, favKeys, Modifier.weight(1f).fillMaxHeight(), side = true, header = "Results", entry = true) { log.picked(it) }
+        if (onTv.isNotEmpty()) ProgrammeResults(onTv, if (r.isEmpty()) Modifier.weight(1f).fillMaxHeight() else Modifier.width(430.gx).fillMaxHeight(), entry = r.isEmpty())
+    }
+}
+
+/** "On TV": the guide's programmes that match the search, each with its channel and when it airs; OK plays a live one or asks about a later one. */
+@Composable
+private fun ProgrammeResults(hits: List<ProgrammeHit>, modifier: Modifier, entry: Boolean) {
+    val ctx = LocalContext.current
+    val menus = LocalItemMenus.current
+    val now = rememberMinute()
+    Column(modifier.glass(RoundedCornerShape(24.gx), Glass.Panel, Glass.PanelLine).padding(10.gx)) {
+        GlassLabel("On TV")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.gx), contentPadding = BUBBLE_ROOM) {
+            itemsIndexed(hits, key = { _, h -> "${h.programme.epgId}/${h.programme.start}" }) { i, h ->
+                FocusBox(
+                    onClick = { openProgramme(ctx, menus, h) }, lift = Lift.Glow, scale = BUBBLE_SCALE, color = Color.Transparent,
+                    shape = RoundedCornerShape(14.gx), modifier = entryPoint(entry && i == 0).fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(horizontal = 12.gx, vertical = 8.gx), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.gx)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(h.programme.title, fontSize = 16.gsp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(hitLine(h, now), fontSize = 14.gsp, color = Glass.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (h.live(now)) Text(
+                            "LIVE", fontSize = 11.gsp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false,
+                            modifier = Modifier.clip(RoundedCornerShape(6.gx)).background(LIVE_RED).padding(horizontal = 6.gx, vertical = 2.gx),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Sports' tiles, in their order, and the sports each one holds (sports without a tile go under More). */
