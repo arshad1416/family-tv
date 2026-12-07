@@ -1,6 +1,7 @@
 package app.familytv.ui
 
 import android.content.Context
+import android.view.LayoutInflater
 import android.view.View
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
@@ -26,8 +27,8 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import app.familytv.R
 import app.familytv.app
 import app.familytv.core.Http
 import app.familytv.data.ChannelEntity
@@ -110,9 +111,7 @@ internal class LivePreview(private val context: Context) {
     fun onResume() { resumed++ }
 
     @OptIn(UnstableApi::class)
-    fun view(context: Context): View = view ?: PlayerView(context).apply {
-        useController = false
-        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    fun view(context: Context): View = view ?: (LayoutInflater.from(context).inflate(R.layout.preview_player, null) as PlayerView).apply {
         isFocusable = false
         isFocusableInTouchMode = false
         setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)

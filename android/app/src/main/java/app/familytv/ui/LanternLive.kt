@@ -67,7 +67,7 @@ internal fun LanternLiveBrowser(profile: Profile) {
         repeat(40) { delay(50); if (toChannels.attached > 0) return@LaunchedEffect toChannels.focus() }
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.gx)) {
             LazyRow(
                 Modifier.weight(1f).focusRestorer().onFocusChanged { if (!it.hasFocus) hoverGenre.value = null },
                 horizontalArrangement = Arrangement.spacedBy(12.gx), contentPadding = PaddingValues(horizontal = 6.gx, vertical = 6.gx),
