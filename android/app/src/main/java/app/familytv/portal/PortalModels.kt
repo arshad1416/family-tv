@@ -89,6 +89,8 @@ data class HeartbeatResponse(
     val latestApp: LatestApp? = null,
     /** The profile's latest shared-progress change; past this TV's, another TV marked or paused something. */
     val progressSeq: Long? = null,
+    /** The latest shared change to viewers, favourites, channel setup and reminders (see [app.familytv.user.SharedState]). */
+    val stateSeq: Long? = null,
     /** Same as [DeviceConfig.lock]; null means unlocked. */
     val lock: DeviceLock? = null,
     /** Same as [DeviceConfig.plus]. */

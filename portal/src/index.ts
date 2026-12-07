@@ -60,11 +60,15 @@ async function body<T>(req: Request): Promise<T> {
   if (len > MAX_BODY) throw new HttpError(413, "body too large");
   const text = await req.text();
   if (text.length > MAX_BODY) throw new HttpError(413, "body too large");
+  let parsed: unknown;
   try {
-    return JSON.parse(text || "{}") as T;
+    parsed = JSON.parse(text || "{}");
   } catch {
     throw new HttpError(400, "invalid JSON");
   }
+  // Every caller reads fields off it: null, a number, a string or a list is a bad request, not a crash.
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpError(400, "body must be a JSON object");
+  return parsed as T;
 }
 
 function bearer(req: Request): string {
@@ -406,6 +410,8 @@ async function deviceHeartbeat(req: Request, env: Env) {
     // Another TV marked or paused something when this is past the seq this TV last pulled.
     progressSeq: d.profile_id ? await progressSeq(env, d.profile_id) : null,
     plus: await profilePlus(env, d.profile_id),
+    // The same for viewers, favourites, hidden channels, groups and reminders (/api/device/state).
+    stateSeq: d.profile_id ? await stateSeq(env, d.profile_id) : null,
   });
 }
 
@@ -909,6 +915,101 @@ async function progressPull(req: Request, env: Env, url: URL) {
     positionMs: r.position_ms, durationMs: r.duration_ms, percent: r.percent, watched: r.watched === 1, updatedAt: r.updated_at,
   }));
   return json({ profile: profileId, rows, seq: results.length ? results[results.length - 1].seq : since, more: results.length === PROGRESS_PAGE });
+}
+
+const STATE_PUSH_MAX = 50;
+const STATE_PAGE = 200;
+const STATE_VALUE_MAX = 64 * 1024;
+const STATE_KEYS_MAX = 200;
+/** Tombstones are kept this long (a TV off for months must still hear of a deletion), and within this many rows in all. */
+const STATE_TOMBSTONE_MS = 180 * 24 * 3600 * 1000;
+const STATE_ROWS_MAX = 600;
+/** Keys a TV may keep: the shared lists, and a viewer's own favourites, channel setup and seen marks. */
+const STATE_KEY = /^(viewers|reminders|v\/[A-Za-z0-9_-]{1,40}\/(favourites|channels|seen))$/;
+
+interface StateEntry {
+  key: string;
+  /** JSON text of the document; "null" for a tombstone. */
+  value: string;
+  deleted: boolean;
+  updatedAt: number;
+}
+
+/** A state entry a TV sent, or null when it isn't one (skipped rather than failing the whole push). */
+export function stateEntry(v: unknown, now: number): StateEntry | null {
+  const r = (v ?? {}) as Record<string, unknown>;
+  const key = typeof r.key === "string" && STATE_KEY.test(r.key) ? r.key : null;
+  const updatedAt = wholeNumber(r.updatedAt);
+  if (!key || !updatedAt) return null;
+  const clamped = Math.min(updatedAt, now + PROGRESS_CLOCK_SLACK_MS);
+  if (r.deleted === true) return { key, value: "null", deleted: true, updatedAt: clamped };
+  if (r.value === undefined) return null;
+  const value = JSON.stringify(r.value);
+  if (value === undefined || value.length > STATE_VALUE_MAX) return null;
+  return { key, value, deleted: false, updatedAt: clamped };
+}
+
+/** The profile's latest state change number, for heartbeats; null before the migration runs. */
+async function stateSeq(env: Env, profileId: string): Promise<number | null> {
+  const row = await env.DB.prepare("SELECT MAX(seq) AS seq FROM profile_state WHERE profile_id = ?")
+    .bind(profileId)
+    .first<{ seq: number | null }>()
+    .catch(() => undefined);
+  return row === undefined ? null : row?.seq ?? 0;
+}
+
+async function statePush(req: Request, env: Env) {
+  const profileId = await requirePaired(req, env);
+  const b = await body<{ entries?: unknown }>(req);
+  if (!Array.isArray(b.entries) || b.entries.length > STATE_PUSH_MAX) throw new HttpError(400, `entries: a list of up to ${STATE_PUSH_MAX}`);
+  const now = Date.now();
+  const entries = b.entries.map((e) => stateEntry(e, now)).filter((e): e is StateEntry => e !== null);
+  // An old tombstone has reached every TV by now. The row holding the highest seq stays, so seqs never go back.
+  await env.DB.prepare(
+    "DELETE FROM profile_state WHERE profile_id = ? AND deleted = 1 AND updated_at < ? AND seq < (SELECT MAX(seq) FROM profile_state WHERE profile_id = ?)",
+  ).bind(profileId, now - STATE_TOMBSTONE_MS, profileId).run();
+  const { results } = await env.DB.prepare("SELECT key, deleted FROM profile_state WHERE profile_id = ?").bind(profileId).all<{ key: string; deleted: number }>();
+  const known = new Set(results.map((r) => r.key));
+  let live = results.filter((r) => r.deleted === 0).length;
+  const accepted: StateEntry[] = [];
+  let rejected = 0;
+  for (const e of entries) {
+    // A new key is refused past the live-key limit (a tombstone takes no live slot, but does take a row).
+    if (!known.has(e.key) && ((!e.deleted && live >= STATE_KEYS_MAX) || known.size >= STATE_ROWS_MAX)) { rejected++; continue; }
+    if (!known.has(e.key) && !e.deleted) live++;
+    known.add(e.key);
+    accepted.push(e);
+  }
+  // A change that is not later than the one held keeps the one held, but still moves its seq: the TV that sent it
+  // (its clock was behind) pulls the winner on its next sync, instead of keeping its own for good.
+  const stmts = accepted.map((e) =>
+    env.DB.prepare(
+      `INSERT INTO profile_state (profile_id, key, value, deleted, updated_at, seq)
+       VALUES (?,?,?,?,?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM profile_state WHERE profile_id = ?))
+       ON CONFLICT (profile_id, key) DO UPDATE SET
+         value = CASE WHEN excluded.updated_at > profile_state.updated_at THEN excluded.value ELSE profile_state.value END,
+         deleted = CASE WHEN excluded.updated_at > profile_state.updated_at THEN excluded.deleted ELSE profile_state.deleted END,
+         updated_at = MAX(excluded.updated_at, profile_state.updated_at),
+         seq = excluded.seq`,
+    ).bind(profileId, e.key, e.value, e.deleted ? 1 : 0, e.updatedAt, profileId),
+  );
+  if (stmts.length) await env.DB.batch(stmts);
+  return json({ ok: true, saved: accepted.length, skipped: entries.length - accepted.length + (b.entries.length - entries.length), rejected, seq: await stateSeq(env, profileId) });
+}
+
+/** Entries changed after ?since=<seq>, oldest first. */
+async function statePull(req: Request, env: Env, url: URL) {
+  const profileId = await requirePaired(req, env);
+  const since = wholeNumber(Number(url.searchParams.get("since") ?? 0));
+  const { results } = await env.DB.prepare(
+    "SELECT key, value, deleted, updated_at, seq FROM profile_state WHERE profile_id = ? AND seq > ? ORDER BY seq LIMIT ?",
+  )
+    .bind(profileId, since, STATE_PAGE)
+    .all<{ key: string; value: string; deleted: number; updated_at: number; seq: number }>();
+  const entries = results.map((r) => ({
+    key: r.key, deleted: r.deleted === 1, value: r.deleted === 1 ? null : JSON.parse(r.value) as unknown, updatedAt: r.updated_at,
+  }));
+  return json({ profile: profileId, entries, seq: results.length ? results[results.length - 1].seq : since, more: results.length === STATE_PAGE });
 }
 
 /** Today's games in one league for the TV's info bar ([scoresFor]); paired TVs only. */
@@ -1610,6 +1711,8 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   if (m === "POST" && p === "/api/device/realdebrid/unlink") return rdDisconnect(env, await requirePaired(req, env));
   if (m === "GET" && p === "/api/device/progress") return progressPull(req, env, url);
   if (m === "POST" && p === "/api/device/progress") return progressPush(req, env);
+  if (m === "GET" && p === "/api/device/state") return statePull(req, env, url);
+  if (m === "POST" && p === "/api/device/state") return statePush(req, env);
   if (m === "POST" && p === "/api/device/usage") return usagePush(req, env);
   if (m === "GET" && p === "/api/device/scores") return deviceScores(req, env, url);
   if (m === "POST" && p === "/api/device/sport-now") return deviceSportNow(req, env);
