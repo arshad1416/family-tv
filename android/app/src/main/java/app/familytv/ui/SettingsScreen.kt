@@ -71,6 +71,8 @@ import kotlinx.coroutines.delay
 fun SettingsScreen(vm: MainViewModel, config: DeviceConfig) {
     val profile = config.profile
     val memory = remember { FocusMemory() }
+    var licences by remember { mutableStateOf(false) }
+    if (licences) { LicencesScreen { licences = false }; return }
     // A menu (stream quality, removing a viewer) drops focus as it closes; put it back on the option
     // it was opened from rather than letting the next press start again at the top of Settings.
     val menuOpen = LocalItemMenus.current.open != null
@@ -97,7 +99,7 @@ fun SettingsScreen(vm: MainViewModel, config: DeviceConfig) {
     }
     val thisTv: @Composable () -> Unit = {
         CheckPanel(vm)
-        AboutPanel(config)
+        AboutPanel(config) { licences = true }
         OpenOnStartPanel(profile)
         ScreensaverPanel()
         AddonsPanel(config)
@@ -167,7 +169,7 @@ private fun ChannelListsPanel(vm: MainViewModel) {
 
 /** This TV's name, ID and app version, and when its lists last updated. */
 @Composable
-private fun AboutPanel(config: DeviceConfig) {
+private fun AboutPanel(config: DeviceConfig, onLicences: () -> Unit) {
     val ctx = LocalContext.current
     Panel {
         Text("About this TV", fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -175,6 +177,7 @@ private fun AboutPanel(config: DeviceConfig) {
         Info("Device ID", ctx.app.portal.deviceId ?: "-")
         Info("App version", BuildConfig.VERSION_NAME)
         Info("Lists updated", if (PlaybackStatus.lastRefresh > 0) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(PlaybackStatus.lastRefresh)) else "this session not yet")
+        TvButton("Licences and source", onLicences)
     }
 }
 
