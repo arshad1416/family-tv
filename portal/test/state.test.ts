@@ -48,7 +48,10 @@ describe("viewers, favourites and channel setup shared by a profile", () => {
     await push(env, "lounge", [doc("reminders", ["a"], 5_000)]);
     const first = await pull(env, "bedroom");
     await push(env, "bedroom", [doc("reminders", ["old"], 4_000)]);
-    expect((await pull(env, "lounge", first.seq)).entries).toEqual([]);
+    // The older change is not kept; the TV that sent it hears what won, so a clock that ran behind can't leave it with its own copy for good.
+    const heard = await pull(env, "lounge", first.seq);
+    expect(heard.entries).toHaveLength(1);
+    expect(heard.entries[0]).toMatchObject({ key: "reminders", value: ["a"], updatedAt: 5_000 });
     await push(env, "bedroom", [doc("reminders", ["b"], 6_000)]);
     const next = await pull(env, "lounge", first.seq);
     expect(next.entries).toHaveLength(1);

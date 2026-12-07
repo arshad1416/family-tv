@@ -60,11 +60,15 @@ async function body<T>(req: Request): Promise<T> {
   if (len > MAX_BODY) throw new HttpError(413, "body too large");
   const text = await req.text();
   if (text.length > MAX_BODY) throw new HttpError(413, "body too large");
+  let parsed: unknown;
   try {
-    return JSON.parse(text || "{}") as T;
+    parsed = JSON.parse(text || "{}");
   } catch {
     throw new HttpError(400, "invalid JSON");
   }
+  // Every caller reads fields off it: null, a number, a string or a list is a bad request, not a crash.
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpError(400, "body must be a JSON object");
+  return parsed as T;
 }
 
 function bearer(req: Request): string {
@@ -953,12 +957,17 @@ async function statePush(req: Request, env: Env) {
     known.add(e.key);
     accepted.push(e);
   }
+  // A change that is not later than the one held keeps the one held, but still moves its seq: the TV that sent it
+  // (its clock was behind) pulls the winner on its next sync, instead of keeping its own for good.
   const stmts = accepted.map((e) =>
     env.DB.prepare(
       `INSERT INTO profile_state (profile_id, key, value, deleted, updated_at, seq)
        VALUES (?,?,?,?,?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM profile_state WHERE profile_id = ?))
-       ON CONFLICT (profile_id, key) DO UPDATE SET value = excluded.value, deleted = excluded.deleted, updated_at = excluded.updated_at, seq = excluded.seq
-       WHERE excluded.updated_at > profile_state.updated_at`,
+       ON CONFLICT (profile_id, key) DO UPDATE SET
+         value = CASE WHEN excluded.updated_at > profile_state.updated_at THEN excluded.value ELSE profile_state.value END,
+         deleted = CASE WHEN excluded.updated_at > profile_state.updated_at THEN excluded.deleted ELSE profile_state.deleted END,
+         updated_at = MAX(excluded.updated_at, profile_state.updated_at),
+         seq = excluded.seq`,
     ).bind(profileId, e.key, e.value, e.deleted ? 1 : 0, e.updatedAt, profileId),
   );
   if (stmts.length) await env.DB.batch(stmts);
