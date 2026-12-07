@@ -87,6 +87,14 @@ passwords on a remote, and when a TV goes black the portal tells you why.
   Switch stops what is playing. With the app closed, a notification opens the app on that channel instead. Settings,
   *Upcoming reminders*, lists and cancels them. Up to 100, kept on this TV through restarts; the alarm is inexact
   (no exact-alarm permission) and re-aimed after a restart or an update.
+- **Replay, pause and rewind live TV:** on a channel that keeps catch-up (Xtream `tv_archive`, or an M3U with
+  `catchup` / `catchup-source`), hold OK on the programme on air in the guide for *Watch from the start*, or for
+  *Earlier on this channel* (what finished within the channel's days). The player's Pause holds the picture: a
+  pause of more than a few seconds reopens the channel as a replay from where it stopped, with a "-12:30 behind
+  live" pill and *Go live*. Rewind and Fast-forward (or Left and Right once behind live) move 10 seconds a press,
+  never past the channel's catch-up days. Other channels keep five minutes already played (about 150 MB, less on
+  low-RAM boxes) and can be rewound inside that when the stream allows seeking. A replay takes the place of the live
+  picture: the line allows one stream. The guide now keeps the last 24 hours of programmes for this.
 - **Categories** (next to Home): choose Live TV, Movies or Series, then one of its categories. Each
   section ends with *Adult Content*, which holds the adult categories. It asks for the profile's
   parental PIN, and once it's entered (there or under Settings' *Enter PIN*) it opens without asking

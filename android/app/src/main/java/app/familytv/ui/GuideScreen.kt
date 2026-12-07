@@ -337,7 +337,11 @@ internal fun GuideRow(
                             p.title, "${time(p.start)} – ${time(p.stop)}", d.span(s - start), d.span(minOf(p.stop, end) - s),
                             onAir = p.start <= now.value && now.value < p.stop, entryPoint(entry && i == 0), { onFocus(p) }, onPlay,
                             // Hold OK on a programme still to come: remind me of it (or the channel's favourite); on one airing, as before.
-                            onLongClick = if (!later) onFavourite else ({
+                            onLongClick = if (!later) ({
+                                val replay = replayActions(ctx, menus, c, p.epgId, (p.start to p.stop).takeIf { p.start <= now.value && now.value < p.stop }, p.title)
+                                if (replay.isEmpty()) onFavourite()
+                                else menus.open = ItemMenu(p.title, replay + ((if (favourite) "♥  Remove channel from Favourites" else "♡  Add channel to Favourites") to onFavourite))
+                            }) else ({
                                 menus.open = ItemMenu(
                                     p.title,
                                     listOf(
