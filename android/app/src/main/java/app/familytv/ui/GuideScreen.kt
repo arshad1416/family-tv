@@ -338,16 +338,17 @@ internal fun GuideRow(
                             onAir = p.start <= now.value && now.value < p.stop, entryPoint(entry && i == 0), { onFocus(p) }, onPlay,
                             // Hold OK on a programme still to come: remind me of it (or the channel's favourite); on one airing, as before.
                             onLongClick = if (!later) ({
-                                val replay = replayActions(ctx, menus, c, p.epgId, (p.start to p.stop).takeIf { p.start <= now.value && now.value < p.stop }, p.title)
+                                val onAir = p.start <= now.value && now.value < p.stop
+                                val replay = replayActions(ctx, menus, c, p.epgId, (p.start to p.stop).takeIf { onAir }, p.title) +
+                                    if (onAir) recordActions(ctx, c, p.title, p.start, p.stop, now.value) else emptyList()
                                 if (replay.isEmpty()) onFavourite()
                                 else menus.open = ItemMenu(p.title, replay + ((if (favourite) "♥  Remove channel from Favourites" else "♡  Add channel to Favourites") to onFavourite))
                             }) else ({
                                 menus.open = ItemMenu(
                                     p.title,
-                                    listOf(
-                                        reminderAction(ctx, c, p.epgId, p.title, p.start, p.stop),
-                                        (if (favourite) "♥  Remove channel from Favourites" else "♡  Add channel to Favourites") to onFavourite,
-                                    ),
+                                    listOf(reminderAction(ctx, c, p.epgId, p.title, p.start, p.stop)) +
+                                        recordActions(ctx, c, p.title, p.start, p.stop, now.value) +
+                                        ((if (favourite) "♥  Remove channel from Favourites" else "♡  Add channel to Favourites") to onFavourite),
                                 )
                             }),
                             reminded = reminderId(c, p.start) in reminded,

@@ -315,8 +315,31 @@ Adding a paid add-on (a feature the portal switches on per profile): see [ADDONS
 | `android/` | `./gradlew testDebugUnitTest assembleDebug` (the debug build and the unit tests talk to `http://10.0.2.2:8787`, the emulator's view of a local `wrangler dev`, never the release portal; `-PdebugPortalUrl=...` points a debug install elsewhere) |
 
 ## Not in v1
-Catch-up and recordings, multiple user profiles per TV, iOS/Apple TV, and an FFmpeg audio decoder for
+Multiple user profiles per TV, iOS/Apple TV, and an FFmpeg audio decoder for
 boxes without Dolby passthrough (most TV sticks handle AC3/E-AC3 themselves).
+
+## Recording
+
+A viewer can record a live channel to the TV's own storage. The line allows one stream at a time, so a recording
+holds it: while one runs the app plays nothing else (it asks to stop the recording first) and the Live TV previews
+stay off.
+
+- **Record now:** Options in the player, on a live channel. It runs until the programme on air ends plus 2 minutes,
+  or an hour when the guide has nothing, and can be stopped early (Settings, the Recordings shelf, or the
+  notification's Stop).
+- **Record later:** hold OK on a programme in the guide (or a programme search result) and choose Record. It starts
+  a minute early and stops 2 minutes after the programme. A scheduled recording starts through an alarm even with
+  the app closed, but the TV must be on. Two recordings may not overlap.
+- **Space:** files go only to `filesDir/recordings`. Recording won't start, and stops midway, with under 2 GB free. The
+  size is estimated from the first 10 seconds ("About 3.2 GB, 18.0 GB free" on the card); if it won't fit the
+  recording stops before it fills the disk.
+- **Engine:** `RecordingService` is a foreground service of its own (`specialUse`). It copies the TS stream with
+  OkHttp, and reconnects and appends after a drop. The pure decisions (space, overlap, stop times, file names) live
+  in `RecordingRules`.
+- **Watching:** a Recordings shelf on Home and above the Live TV lists plays the files with Media3 and resumes where
+  they were left. Deleting asks first. Settings shows the space used and Delete all.
+- Recordings stay on the TV; they are not synced.
+- The in-app updater is untouched.
 
 ## Shared state (viewers, favourites, channel setup, reminders)
 

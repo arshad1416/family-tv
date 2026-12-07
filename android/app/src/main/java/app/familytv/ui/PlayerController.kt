@@ -88,6 +88,7 @@ import app.familytv.player.StreamStats
 import app.familytv.player.TrackLabels
 import app.familytv.portal.Profile
 import app.familytv.portal.Source
+import app.familytv.recording.RecordingResume
 import app.familytv.subs.MediaRef
 import app.familytv.subs.OpenSubtitles
 import app.familytv.subs.SubtitleHit
@@ -173,6 +174,7 @@ class PlayerController(
     private var retries = 0
     /** Movies and episodes: resume point and Trakt scrobbles. */
     private var tracker: PlaybackTracker? = null
+    private var resume: RecordingResume? = null
     private var live = false
     private var url: String? = null
     private var openedAt = 0L
@@ -379,6 +381,7 @@ class PlayerController(
             start(vodUrl, title)
             Usage.log(Usage.Action.PLAY_START, if (playItem?.kind == ProgressKey.MOVIE) Usage.Word.MOVIE else Usage.Word.EPISODE)
             tracker = PlaybackTracker.attach(activity, intent, player)
+            intent.getStringExtra(EXTRA_RECORDING)?.let { resume = RecordingResume(player, app.recordings, it, scope) }
         } else {
             view.useController = false
             scope.launch { while (true) { delay(1_000); if (seekingBehind == null) behindMs = currentBehind() } }
@@ -461,7 +464,7 @@ class PlayerController(
                     TvButton("Go live", ::goLive)
                 }
             }
-            if (!host.docked) PlayerPanels(panel, tracks, online, live, touch, aspect.value, onAspect = ::pickAspect, stats = ::snapshot, onOpen = ::openPanel, onClose = ::closePanel, sleep = sleep, onSleep = ::setSleep)
+            if (!host.docked) PlayerPanels(panel, tracks, online, live, touch, aspect.value, onAspect = ::pickAspect, stats = ::snapshot, onOpen = ::openPanel, onClose = ::closePanel, sleep = sleep, onSleep = ::setSleep, onRecord = if (live) ::recordHere else null)
         }
     }
 
@@ -696,6 +699,15 @@ class PlayerController(
     }
 
     private fun togglePanel(p: PlayerPanel) = if (panel == p) closePanel() else openPanel(p)
+
+    /** Options > Record: asks, then lets the player go (the line allows one stream) and records the channel on air. */
+    private fun recordHere() {
+        val ch = tuned ?: channels.getOrNull(index) ?: return
+        val now = System.currentTimeMillis()
+        val current = ch.epgId?.let { programmes[it] }.nowAndNext(now).first
+        closePanel()
+        askRecord(activity, ch, current?.title.orEmpty(), null, current?.stop, beforeStart = { player.stop() }, started = { host.close() })
+    }
 
     private fun openPanel(p: PlayerPanel) {
         if (guideOpen && p != PlayerPanel.Info) closeGuide()
@@ -1335,6 +1347,7 @@ class PlayerController(
         Usage.left(Usage.Screen.PLAYER, (SystemClock.elapsedRealtime() - openedAt) / 1000)
         PlaybackStatus.stopped()
         tracker?.finish()
+        resume?.close()
         scope.cancel()
         player.release()
     }
@@ -1357,6 +1370,8 @@ class PlayerController(
 
     companion object {
         const val EXTRA_URL = "url"
+        /** Optional: the recording being played, so it resumes and remembers where the viewer stopped. */
+        const val EXTRA_RECORDING = "recording"
         const val EXTRA_TITLE = "title"
         const val EXTRA_SOURCE = "source"
         const val EXTRA_CATEGORY = "category"

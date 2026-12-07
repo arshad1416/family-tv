@@ -83,6 +83,7 @@ fun SettingsScreen(vm: MainViewModel, config: DeviceConfig) {
                     StreamQualityPanel()
                     NextEpisodePanel()
                     UpcomingRemindersPanel()
+                    RecordingsPanel()
                     // Only shown when the portal has Trakt set up.
                     if (config.trakt?.clientId != null) TraktPanel()
                 }

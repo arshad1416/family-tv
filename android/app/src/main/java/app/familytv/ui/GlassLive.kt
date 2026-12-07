@@ -186,6 +186,7 @@ private fun LiveBrowser(profile: Profile, onGuide: () -> Unit) {
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
         RecentStrip(profile, cats)
+        RecordingsStrip()
         Row(Modifier.fillMaxWidth().weight(1f).focusGroup(), horizontalArrangement = Arrangement.spacedBy(18.gx)) {
             GlassColumnPanel(Modifier.width(200.gx).fillMaxHeight()) {
                 GlassLabel("Category")
