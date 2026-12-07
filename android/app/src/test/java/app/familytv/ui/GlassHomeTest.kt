@@ -466,13 +466,19 @@ class GlassHomeTest {
         waitFor("Who's watching")
         // No parental PIN: grown-ups only.
         waitFor("A kids viewer needs a parental PIN: set one for this profile in the portal.")
+        // The name rests as a box, so focus passing it doesn't bring up the keyboard; OK opens it to type in.
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+        val box = rule.onNode(hasText("Name") and hasClickAction())
+        // The first focus into the page lands on its entry point; the second reaches the box.
+        repeat(2) { box.performScrollTo().requestFocus(); rule.waitForIdle() }
+        box.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasSetTextAction()).performTextInput("Arshad")
-        // The D-pad leaves the name field: Down moves on, and Right does once the cursor is at the end.
-        rule.onNode(hasSetTextAction()).requestFocus()
-        rule.onNode(hasSetTextAction()).assertIsFocused()
+        // The D-pad leaves the name field: Down closes it and moves on.
         rule.onNode(hasSetTextAction()).performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
-        rule.onNode(hasSetTextAction()).assertIsNotFocused()
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+        rule.onNode(hasText("Arshad") and hasClickAction()).assertIsNotFocused()
         // Settings scrolls; the panel sits below the first screenful.
         rule.onNode(hasText("Add") and hasClickAction()).performScrollTo().performClick()
         waitFor("Remove Arshad")
@@ -510,12 +516,11 @@ class GlassHomeTest {
         }
         rule.onNode(hasContentDescription("Settings") and hasClickAction()).performClick()
         waitFor("Arrange categories")
-        // Short sections, two to a column.
-        fun left(heading: String) = rule.onNodeWithText(heading).fetchSemanticsNode().positionInRoot.x
-        val columns = listOf("Viewing", "Channels and categories", "Viewers and PIN", "This TV").map(::left)
-        assertEquals(columns[0], columns[1])
-        assertEquals(columns[2], columns[3])
-        assertTrue("$columns", columns[2] > columns[0])
+        // Short sections in one column: the look first, the ones asking for a name last.
+        val headings = listOf("Look", "Viewing", "This TV", "Channels and categories", "Viewers and PIN")
+        val at = headings.map { rule.onNodeWithText(it).fetchSemanticsNode().positionInRoot }
+        assertTrue("$at", at.all { it.x == at[0].x })
+        assertEquals(at.sortedBy { it.y }, at)
         // One row per kind with its count, and no categories until one opens.
         val live = rule.onNode(hasText("Live TV") and hasText("2  ▾"))
         rule.onNode(hasText("Movies") and hasText("2  ▾")).assertExists()
