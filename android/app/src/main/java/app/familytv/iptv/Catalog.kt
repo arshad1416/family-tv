@@ -178,7 +178,7 @@ class Catalog(private val db: AppDb, private val marks: SharedPreferences? = nul
         loadExtraGuides(profile, extras, t)
         onProgress(Progress("Finishing", 1f))
         val now = System.currentTimeMillis()
-        dao.pruneProgrammes(before = now - 2 * HOUR, after = now + GUIDE_HOURS * HOUR)
+        dao.pruneProgrammes(before = now - PAST_GUIDE_HOURS * HOUR, after = now + GUIDE_HOURS * HOUR)
         if (errors.isNotEmpty() && errors.size == profile.sources.size) throw IOException(errors.joinToString("; "))
         marks?.edit()?.putBoolean(COMPLETE, true)?.putInt(FORMAT_KEY, FORMAT)?.apply()
     }
@@ -282,7 +282,7 @@ class Catalog(private val db: AppDb, private val marks: SharedPreferences? = nul
                     if (movies.size >= BATCH) { runBlocking { dao.upsertMovies(movies.toList()) }; movies.clear() }
                 } else if (!Names.isSeparator(e.name)) {
                     liveCats.getOrPut(e.group) { liveCats.size }
-                    channels += ChannelEntity(s.id, id, e.name, e.chno ?: n, e.logo, e.group, e.tvgId, e.url, e.catchupDays, gen)
+                    channels += ChannelEntity(s.id, id, e.name, e.chno ?: n, e.logo, e.group, e.tvgId, e.url, e.catchupDays, gen, catchup = e.catchup)
                     if (channels.size >= BATCH) { runBlocking { dao.upsertChannels(channels.toList()) }; channels.clear() }
                 }
             }
@@ -317,7 +317,7 @@ class Catalog(private val db: AppDb, private val marks: SharedPreferences? = nul
                 dao.clearProgrammesFor(sourceId)
                 val pending = ArrayList<ProgrammeEntity>(BATCH)
                 var kept = 0
-                XmltvParser.parse(parser, now - 2 * HOUR, now + GUIDE_HOURS * HOUR, wanted, Locale.getDefault().language) { p ->
+                XmltvParser.parse(parser, now - PAST_GUIDE_HOURS * HOUR, now + GUIDE_HOURS * HOUR, wanted, Locale.getDefault().language) { p ->
                     pending += entity(p, p.channel)
                     if (pending.size >= BATCH) {
                         val chunk = pending.toList(); pending.clear(); runBlocking { dao.insertProgrammes(chunk) }
@@ -382,7 +382,7 @@ class Catalog(private val db: AppDb, private val marks: SharedPreferences? = nul
                     val pending = ArrayList<ProgrammeEntity>(BATCH)
                     var kept = 0
                     XmltvParser.parse(
-                        parser, now - 2 * HOUR, now + GUIDE_HOURS * HOUR, wanted, Locale.getDefault().language,
+                        parser, now - PAST_GUIDE_HOURS * HOUR, now + GUIDE_HOURS * HOUR, wanted, Locale.getDefault().language,
                         onChannel = guideChannels::add,
                         beforeProgrammes = {
                             // Channels come first in the file: link the ones earlier guides didn't.
@@ -448,8 +448,8 @@ class Catalog(private val db: AppDb, private val marks: SharedPreferences? = nul
             if (cover >= GuideMatch.GOOD_COVERAGE && !elsewhere) {
                 if (ownId != null && filled.add(ownId)) {
                     val changed = GuideMatch.fill(
-                        dao.programmeRows(ownId, now - 2 * HOUR, now + GUIDE_HOURS * HOUR),
-                        dao.programmeRows(extraId, now - 2 * HOUR, now + GUIDE_HOURS * HOUR),
+                        dao.programmeRows(ownId, now - PAST_GUIDE_HOURS * HOUR, now + GUIDE_HOURS * HOUR),
+                        dao.programmeRows(extraId, now - PAST_GUIDE_HOURS * HOUR, now + GUIDE_HOURS * HOUR),
                     )
                     if (changed.isNotEmpty()) dao.updateProgrammes(changed)
                 }
@@ -563,6 +563,8 @@ class Catalog(private val db: AppDb, private val marks: SharedPreferences? = nul
         const val BATCH = 500
         const val HOUR = 3_600_000L
         const val GUIDE_HOURS = 48L
+        /** Finished programmes kept, so a replay can be picked from what aired earlier today. */
+        const val PAST_GUIDE_HOURS = 24L
         const val MAX_EXTRA_GUIDES = 4
         private const val COMPLETE = "complete"
         private const val FORMAT_KEY = "format"
