@@ -93,6 +93,8 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
         if (q.length >= 2) log.settled(q, value.count) else log.ended()
     }
     val progs = rememberProgrammes(results.channels)
+    val onTv by rememberProgrammeHits(q, live, setup)
+    val menus = LocalItemMenus.current
     val favs = rememberFavourites()
     val favKeys = rememberFavouriteKeys(favs)
     val showFavs = ShowFavourites(rememberFavouriteShowRows(favs))
@@ -121,7 +123,7 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
                             .border(if (fieldFocused) 3.dp else 1.dp, if (fieldFocused) Tv.Accent else Tv.Line, shape)
                             .padding(horizontal = 24.dp, vertical = 14.dp),
                     ) {
-                        if (query.isEmpty()) Text("Channels, movies or series", fontSize = 20.sp, color = Tv.Muted)
+                        if (query.isEmpty()) Text("Channels, what's on, movies or series", fontSize = 20.sp, color = Tv.Muted)
                         inner()
                     }
                 },
@@ -132,7 +134,7 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
             )
             Spacer(Modifier.height(12.dp))
             val r = results
-            if (q.length >= 2 && r.channels.isEmpty() && films.isEmpty() && shows.isEmpty()) Text("No matches for \"$q\".", fontSize = 17.sp, color = Tv.Muted)
+            if (q.length >= 2 && r.channels.isEmpty() && onTv.isEmpty() && films.isEmpty() && shows.isEmpty()) Text("No matches for \"$q\".", fontSize = 17.sp, color = Tv.Muted)
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
                 if (r.channels.isNotEmpty()) item("ch") {
                     Shelf("Channels") {
@@ -142,6 +144,13 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
                                 favourite = Favourites.key(Kind.LIVE, c.sourceId, c.streamId) in favKeys,
                                 onFavourite = { toggleFavourite(ctx, Kind.LIVE, c.sourceId, c.streamId, c.name) },
                             ) { log.picked(i); playLive(ctx, c.sourceId, c.categoryId, 0, c.streamId) }
+                        }
+                    }
+                }
+                if (onTv.isNotEmpty()) item("tv") {
+                    Shelf("On TV") {
+                        itemsIndexed(onTv, key = { _, h -> "${h.programme.epgId}/${h.programme.start}" }) { _, h ->
+                            ProgrammeCard(h) { openProgramme(ctx, menus, h) }
                         }
                     }
                 }
