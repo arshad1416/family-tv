@@ -41,10 +41,10 @@ passwords on a remote, and when a TV goes black the portal tells you why.
   screens and buttons get used (screen, action and a number or fixed word, e.g. time on a page or a
   search's result count) to `POST /api/device/usage`, never what's watched or searched. The portal
   keeps them 30 days in D1 `usage_events`; the allowed names are in `portal/src/usage.ts`.
-- **Viewers and the kids profile:** each TV keeps its own viewers, added and removed in Settings on
-  the TV (a name, and Kids for children). The TV's top bar then shows who's watching; OK picks
+- **Viewers and the kids profile:** a profile's viewers are shared by all its TVs (see *Shared state*
+  below), added and removed in Settings on a TV (a name, and Kids for children). The TV's top bar then shows who's watching; OK picks
   another. Each viewer gets their own Continue watching (what they played on this TV), favourites
-  (kept on the TV, not sent to Trakt) and a For you row (more from the categories they play most);
+  (shared across the profile's TVs, not sent to Trakt) and a For you row (more from the categories they play most);
   resume points and watched marks stay shared across the profile. A kids viewer sees kids'
   categories only (kids, cartoons, animation, family and the kids' studios), never adult ones, in the
   bright look with bigger posters (five across a grid, not seven), and moving to another viewer, or
@@ -73,7 +73,7 @@ passwords on a remote, and when a TV goes black the portal tells you why.
   Groups ("Dad's news", up to 20 of up to 300 channels) appear after *Favourites* in the Category column, in the
   order you made them; an empty one says *Hold OK on a channel to add it.* In Settings, *Channel groups* makes,
   renames and deletes groups, takes channels out of them and unhides channels. Each viewer has their own, kept
-  on this TV; a kids viewer sees the groups made for them but can't hide, unhide or group anything.
+  shared with the profile's other TVs; a kids viewer sees the groups made for them but can't hide, unhide or group anything.
 - **Search what's on:** the top bar's search on Live TV and Sports, and the Search page, also search the guide
   (now to a week ahead) by programme or episode title, matching like channel search (case, accents, "&" and
   "and", "spiderman" for Spider-Man). Results show the programme, its channel, the day and time, and *Live now*;
@@ -85,7 +85,7 @@ passwords on a remote, and when a TV goes black the portal tells you why.
   *Switch* and *Dismiss*; it hides itself after 30 seconds and never changes channel by itself (Left and Right move
   between the buttons, OK presses the lit one, Dismiss to begin with, Back dismisses). The line has one stream, so
   Switch stops what is playing. With the app closed, a notification opens the app on that channel instead. Settings,
-  *Upcoming reminders*, lists and cancels them. Up to 100, kept on this TV through restarts; the alarm is inexact
+  *Upcoming reminders*, lists and cancels them. Up to 100, kept through restarts and shared with the profile's other TVs; the alarm is inexact
   (no exact-alarm permission) and re-aimed after a restart or an update.
 - **Replay, pause and rewind live TV:** on a channel that keeps catch-up (Xtream `tv_archive`, or an M3U with
   `catchup` / `catchup-source`), hold OK on the programme on air in the guide for *Watch from the start*, or for
@@ -117,6 +117,13 @@ passwords on a remote, and when a TV goes black the portal tells you why.
   OK plays the copy already part-watched, else the language last picked for that film (or any film,
   or show, then the device language), and holding OK lists "Play in English", "Play in French" and
   so on, remembering the pick. Same-titled films released years apart stay separate.
+- **Next episode:** when an episode ends, a card names the one after it and starts it after a 10
+  second countdown; OK starts it at once and Back cancels. After three in a row that started by
+  themselves it asks "Still watching?" instead of counting down. Settings' *Next episode* turns the
+  whole thing off, on that TV.
+- **Skip ahead:** the buttons above a movie's or episode's controls start with *+10* and *+30*,
+  which jump that many seconds ahead. They stand in for skipping an intro or the credits, which a
+  line's files carry no marks for.
 - **Watched marks:** hold OK (or Menu, or a long press on touch) on a movie to mark it watched or
   unwatched. On a show's page, the season button marks the whole season, and holding OK on an
   episode marks it, or every episode up to it. Marking clears the resume point.
@@ -308,5 +315,50 @@ Adding a paid add-on (a feature the portal switches on per profile): see [ADDONS
 | `android/` | `./gradlew testDebugUnitTest assembleDebug` (the debug build and the unit tests talk to `http://10.0.2.2:8787`, the emulator's view of a local `wrangler dev`, never the release portal; `-PdebugPortalUrl=...` points a debug install elsewhere) |
 
 ## Not in v1
-Catch-up and recordings, multiple user profiles per TV, iOS/Apple TV, and an FFmpeg audio decoder for
+Multiple user profiles per TV, iOS/Apple TV, and an FFmpeg audio decoder for
 boxes without Dolby passthrough (most TV sticks handle AC3/E-AC3 themselves).
+
+## Recording
+
+A viewer can record a live channel to the TV's own storage. The line allows one stream at a time, so a recording
+holds it: while one runs the app plays nothing else (it asks to stop the recording first) and the Live TV previews
+stay off.
+
+- **Record now:** Options in the player, on a live channel. It runs until the programme on air ends plus 2 minutes,
+  or an hour when the guide has nothing, and can be stopped early (Settings, the Recordings shelf, or the
+  notification's Stop).
+- **Record later:** hold OK on a programme in the guide (or a programme search result) and choose Record. It starts
+  a minute early and stops 2 minutes after the programme. A scheduled recording starts through an alarm even with
+  the app closed, but the TV must be on. Two recordings may not overlap.
+- **Space:** files go only to `filesDir/recordings`. Recording won't start, and stops midway, with under 2 GB free. The
+  size is estimated from the first 10 seconds ("About 3.2 GB, 18.0 GB free" on the card); if it won't fit the
+  recording stops before it fills the disk.
+- **Engine:** `RecordingService` is a foreground service of its own (`specialUse`). It copies the TS stream with
+  OkHttp, and reconnects and appends after a drop. The pure decisions (space, overlap, stop times, file names) live
+  in `RecordingRules`.
+- **Watching:** a Recordings shelf on Home and above the Live TV lists plays the files with Media3 and resumes where
+  they were left. Deleting asks first. Settings shows the space used and Delete all.
+- Recordings stay on the TV; they are not synced.
+- The in-app updater is untouched.
+
+## Shared state (viewers, favourites, channel setup, reminders)
+
+Every TV in a profile shares these through the portal, with or without Trakt. It works like the
+watched-marks sync (`/api/device/progress`): a TV pushes the documents it changed, pulls those
+changed since its last `seq`, and the later `updatedAt` wins, one whole document at a time. The
+heartbeat's `stateSeq` says when there is something to pull. The portal deploy and its migration
+(`portal/migrations/0013_profile_state.sql`) are the owner's step; until then the endpoints answer
+404 and TVs keep working on their own.
+
+- `GET /api/device/state?since=<seq>` returns `{profile, entries: [{key, value, deleted, updatedAt}], seq, more}`,
+  up to 200 entries, oldest change first. Authenticated like `/api/device/progress` (paired device token).
+- `POST /api/device/state` takes `{entries: [{key, value, deleted?, updatedAt}]}` (up to 50) and returns
+  `{ok, saved, skipped, rejected, seq}`. An entry is skipped if its key isn't allowed or its value is over 64 KB.
+  A new key past 200 live keys is `rejected`. `updatedAt` is the device's clock, capped 5 minutes ahead of the portal's.
+  A deletion (`deleted: true`) stays as a tombstone, so TVs that were off still hear of it.
+- Keys: `viewers` (list of `{id, name, kids}`), `reminders` (list of reminders), and per viewer
+  `v/<viewerId>/favourites` (list of favourites), `v/<viewerId>/channels` (`{hidden, groups}`) and
+  `v/<viewerId>/seen` (list of played progress keys). Who is watching on a TV is not shared.
+- A viewer removed on one TV disappears from the others, with their three documents. A TV meeting
+  a key for the first time joins its own lists with the profile's instead of replacing them.
+- Rules, with tests, are in `SharedStateRules.kt` (app) and `stateEntry` / `statePush` (portal).

@@ -46,6 +46,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,6 +89,8 @@ fun PlayerPanels(
     onClose: () -> Unit,
     sleep: SleepTimer? = null,
     onSleep: (SleepTimer.Choice?) -> Unit = {},
+    /** Records the channel now; null where that makes no sense (not live TV). */
+    onRecord: (() -> Unit)? = null,
 ) {
     if (panel == null) return
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -118,7 +122,7 @@ fun PlayerPanels(
                     }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
                         when (panel) {
-                            PlayerPanel.Menu -> menuRows(tracks, aspect, stats, sleep, first, onOpen)
+                            PlayerPanel.Menu -> menuRows(tracks, aspect, stats, sleep, first, onOpen, onRecord)
                             PlayerPanel.Sleep -> sleepRows(sleep, first) { onSleep(it); onClose() }
                             PlayerPanel.Captions -> captionRows(tracks, online, live, first, onClose)
                             PlayerPanel.Tracks -> trackRows(tracks, aspect, onAspect, first)
@@ -165,13 +169,14 @@ private fun LazyListScope.note(key: String, text: String) = item(key = key) {
     Text(text, fontSize = 13.sp, color = Tv.Muted, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
 }
 
-private fun LazyListScope.menuRows(tracks: PlayerTracks, aspect: Aspect, stats: () -> StreamStats, sleep: SleepTimer?, first: FocusRequester, onOpen: (PlayerPanel) -> Unit) {
+private fun LazyListScope.menuRows(tracks: PlayerTracks, aspect: Aspect, stats: () -> StreamStats, sleep: SleepTimer?, first: FocusRequester, onOpen: (PlayerPanel) -> Unit, onRecord: (() -> Unit)?) {
     item(key = "cc") { PanelRow("Captions", tracks.captionSummary(), focus = first) { onOpen(PlayerPanel.Captions) } }
     item(key = "tracks") {
         val counts = if (tracks.hasChoices) " · ${tracks.audio.size} audio · ${tracks.video.size} video" else ""
         PanelRow("Picture & sound", "Picture: ${aspect.label}$counts") { onOpen(PlayerPanel.Tracks) }
     }
     item(key = "sleep") { PanelRow("Sleep timer", sleepSummary(sleep)) { onOpen(PlayerPanel.Sleep) } }
+    if (onRecord != null) item(key = "record") { PanelRow("Record", "Record this channel now") { onRecord() } }
     item(key = "info") { PanelRow("Stream info", StreamInfo.summary(stats()) ?: "Codec, resolution, bitrate") { onOpen(PlayerPanel.Info) } }
 }
 
@@ -282,8 +287,10 @@ private fun InfoBlock(s: InfoSection) {
 }
 
 /**
- * Captions, audio/video and info buttons shown with the player controls. On TV, D-pad up from the
- * controls lands here and down goes back ([onLeave]); on touch they are 56dp round buttons.
+ * Skip ahead, captions, audio/video and info buttons shown with the player controls. On TV, D-pad
+ * up from the controls lands on captions and down goes back ([onLeave]); on touch they are 56dp
+ * round buttons. The skips stand in for "skip intro" and "skip credits", which a line's files
+ * carry no marks for.
  */
 @Composable
 fun PlayerButtons(
@@ -292,6 +299,7 @@ fun PlayerButtons(
     onCaptions: () -> Unit,
     onTracks: () -> Unit,
     onInfo: () -> Unit,
+    onSkip: (Long) -> Unit,
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -301,9 +309,24 @@ fun PlayerButtons(
         },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        for (seconds in SKIPS_S) SkipButton(seconds) { onSkip(seconds * 1000L) }
         CaptionButton(tracks.captionsOn, Modifier.focusRequester(first), onCaptions)
         RoundIcon(Icons.Filled.Settings, "Picture and sound", onClick = onTracks)
         RoundIcon(Icons.Filled.Info, "Stream info", onClick = onInfo)
+    }
+}
+
+/** How far each skip button jumps ahead, in seconds. */
+private val SKIPS_S = listOf(10, 30)
+
+/** "+30" in a round button: jumps that many seconds ahead. */
+@Composable
+private fun SkipButton(seconds: Int, onClick: () -> Unit) {
+    FocusBox(
+        onClick = onClick, color = Color(0x99000000), shape = CircleShape, contentAlignment = Alignment.Center,
+        modifier = Modifier.size(56.dp).semantics { contentDescription = "Skip $seconds seconds" },
+    ) { focused ->
+        Text("+$seconds", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (focused) Tv.Text else Tv.Muted)
     }
 }
 

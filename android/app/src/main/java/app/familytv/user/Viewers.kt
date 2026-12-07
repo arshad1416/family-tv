@@ -16,7 +16,7 @@ data class Viewer(val id: String = "", val name: String = "", val kids: Boolean 
  * Settings on the TV itself, and one is picked from the top bar and kept through restarts, so a
  * kids viewer stays one until the parental PIN lets someone else in. Each viewer has their own
  * favourites and the titles they played here, for their own Continue watching and For you.
- * All of it stays on this TV; resume points and watched marks are still the profile's.
+ * The viewers and their lists are the profile's, shared with its other TVs ([SharedState]); who is watching on this TV is not.
  */
 class Viewers(private val prefs: SharedPreferences) {
     constructor(context: Context) : this(context.getSharedPreferences("viewers", Context.MODE_PRIVATE))
@@ -82,6 +82,38 @@ class Viewers(private val prefs: SharedPreferences) {
         remove(FAVS + viewer.id).remove(SEEN + viewer.id)
         if (prefs.getString(CURRENT, null) == viewer.id) remove(CURRENT)
     }
+
+    /**
+     * The viewers as another TV in the profile has them: ones not in [list] are removed with their favourites and
+     * titles (the one watching here included, so nobody is picked until someone is), the rest are kept as given.
+     * Returns the ids removed, for whoever keeps more about a viewer.
+     */
+    fun replaceAll(list: List<Viewer>): List<String> {
+        val next = list.filter { it.id.isNotEmpty() && it.name.isNotBlank() }.distinctBy { it.id }.take(MAX)
+        val gone = all().map { it.id }.filter { id -> next.none { it.id == id } }
+        edit {
+            putString(LIST, gson.toJson(next))
+            gone.forEach { remove(FAVS + it).remove(SEEN + it) }
+            if (prefs.getString(CURRENT, null) in gone) remove(CURRENT)
+        }
+        return gone
+    }
+
+    /** Sets a viewer's favourites to what another TV has (only for a viewer who is here). */
+    fun setFavourites(viewerId: String, list: List<FavouriteEntity>) {
+        if (all().none { it.id == viewerId }) return
+        edit { putString(FAVS + viewerId, gson.toJson(list.take(MAX_FAVOURITES))) }
+    }
+
+    /** Sets the titles a viewer played to what another TV has (only for a viewer who is here). */
+    fun setSeen(viewerId: String, list: List<String>) {
+        if (all().none { it.id == viewerId }) return
+        edit { putString(SEEN + viewerId, gson.toJson(list.take(MAX_SEEN))) }
+    }
+
+    /** A viewer's favourites and played titles, for sharing them. */
+    fun favouritesOf(viewerId: String): List<FavouriteEntity> = read(prefs.getString(FAVS + viewerId, null), Array<FavouriteEntity>::class.java)
+    fun seenOf(viewerId: String): List<String> = read(prefs.getString(SEEN + viewerId, null), Array<String>::class.java)
 
     /** [profile] as the current viewer sees it: kids' categories only while a kids viewer watches. */
     fun apply(profile: Profile): Profile = if (current()?.kids == true) profile.copy(kidsOnly = true) else profile
