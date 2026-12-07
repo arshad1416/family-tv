@@ -108,12 +108,13 @@ fun LiveGuide(
     val cats = remember(visible) { listOf(favouritesCategory(Kind.LIVE)) + visible }
     val favs = rememberFavourites()
     val favKeys = rememberFavouriteKeys(favs)
-    val favChannels = rememberFavouriteChannels(favs, visible)
+    val setup = rememberChannelSetup()
+    val favChannels = rememberFavouriteChannels(favs, visible).let { all -> remember(all, setup) { all.withoutHidden(setup) } }
     var shownKey by remember { mutableStateOf(playingList) }
     val shown = cats.firstOrNull { it.listKey == shownKey }
     val isPlaying = shownKey == playingList
     val inCategory by remember(shownKey) {
-        if (isPlaying || shown?.isFavourites == true) flowOf(emptyList()) else ctx.app.db.catalog().channels(shownKey.first, shownKey.second)
+        (if (isPlaying || shown?.isFavourites == true) flowOf(emptyList()) else ctx.app.db.catalog().channels(shownKey.first, shownKey.second)).withoutHidden(ctx)
     }.collectAsState(initial = emptyList())
     val list = when {
         isPlaying -> channels

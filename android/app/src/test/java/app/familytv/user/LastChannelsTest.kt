@@ -67,4 +67,16 @@ class LastChannelsTest {
         last.played(home, ChannelRef("a", "3", "300"))
         assertEquals(listOf(ChannelRef("a", "3", "300"), sports, news), last.recent(home))
     }
+
+    @Test
+    fun leftSkipsAHiddenChannelForTheOneBeforeIt() {
+        val last = LastChannels(prefs)
+        val drama = ChannelRef("a", "3", "300")
+        last.played(home, drama)
+        last.played(home, news)
+        last.played(home, sports)
+        assertEquals(news, last.previous(home))
+        assertEquals(drama, last.previous(home) { it == news })
+        assertNull(last.previous(home) { true })
+    }
 }

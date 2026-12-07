@@ -4,6 +4,9 @@
 -keep class app.familytv.trakt.model.** { *; }
 -keep class app.familytv.user.Viewer { *; }
 -keep class app.familytv.user.FavouriteEntity { *; }
+-keep class app.familytv.user.ChannelSetup { *; }
+-keep class app.familytv.user.ChannelGroup { *; }
+-keep class app.familytv.user.ListedChannel { *; }
 -keep class app.familytv.user.SharedProgressPage { *; }
 -keep class app.familytv.user.SharedProgressRow { *; }
 -keep class app.familytv.scores.ScoreBoard { *; }

@@ -67,6 +67,13 @@ passwords on a remote, and when a TV goes black the portal tells you why.
 - **Favourites:** hold OK (or press Menu) on any channel, movie or series to add or remove it; on a
   phone or tablet tap the heart. Live TV, Movies and Series each get a *Favourites* category at the
   top, and Home a *Favourites* row. Favourites survive channel reloads.
+- **Hide channels and channel groups:** on Live TV, hold OK (or press Menu) on a channel for its menu: favourite
+  it, *Hide this channel*, or add it to one of your groups. Hidden channels leave Live TV, Favourites, search,
+  Sports, the guide and Up/Down zapping (and Left's last channel skips them); a channel opened by name still plays.
+  Groups ("Dad's news", up to 20 of up to 300 channels) appear after *Favourites* in the Category column, in the
+  order you made them; an empty one says *Hold OK on a channel to add it.* In Settings, *Channel groups* makes,
+  renames and deletes groups, takes channels out of them and unhides channels. Each viewer has their own, kept
+  on this TV; a kids viewer sees the groups made for them but can't hide, unhide or group anything.
 - **Categories** (next to Home): choose Live TV, Movies or Series, then one of its categories. Each
   section ends with *Adult Content*, which holds the adult categories. It asks for the profile's
   parental PIN, and once it's entered (there or under Settings' *Enter PIN*) it opens without asking

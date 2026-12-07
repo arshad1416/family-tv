@@ -158,7 +158,7 @@ internal fun CategoryPosters(profile: Profile, cat: CategoryEntity, nav: SeriesN
     var lastCard by rememberSaveable(cat.chipKey) { mutableStateOf<String?>(null) }
     when (cat.kind) {
         Kind.LIVE -> {
-            val channels by remember(cat) { dao.channels(cat.sourceId, cat.categoryId) }.collectAsState(initial = emptyList())
+            val channels by remember(cat) { dao.channels(cat.sourceId, cat.categoryId).withoutHidden(ctx) }.collectAsState(initial = emptyList())
             ChannelPosters(channels, cat.chipKey)
         }
         Kind.MOVIE -> {
