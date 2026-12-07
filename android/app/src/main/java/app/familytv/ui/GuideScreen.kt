@@ -34,10 +34,12 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +74,8 @@ import kotlinx.coroutines.launch
 
 internal const val SLOT = 30 * 60_000L
 internal const val HOURS = 6
+/** The guide's pages of [HOURS] hours: now, then Later up to the two days of guide the app keeps ([app.familytv.iptv.Catalog.GUIDE_HOURS]). */
+internal const val GUIDE_PAGES = 8
 
 /** Grid geometry per form factor. TV keeps its original sizes; a phone pins only logo and number. */
 internal class GuideDims(val slotW: Dp, val chanW: Dp, val rowH: Dp) {
@@ -97,6 +101,8 @@ internal data class GuideFocus(val channel: ChannelEntity, val prog: NowNext?)
  * Classic grid guide: channels down the left, half-hour slots across, six hours from the
  * current half hour. Every row and the time bar share one horizontal ScrollState, so moving
  * focus right in one row scrolls them all. Programmes are loaded per category, as before.
+ * Later and Earlier step the grid six hours at a time, as far as the guide the app keeps (two days), so a
+ * reminder or a recording can be set for tonight or tomorrow.
  */
 @Composable
 fun GuideScreen(vm: MainViewModel, profile: Profile) {
@@ -116,7 +122,9 @@ fun GuideScreen(vm: MainViewModel, profile: Profile) {
     val showingFavourites = cat?.isFavourites == true
     val listed = if (showingFavourites) favChannels else inCategory
     val now = produceState(System.currentTimeMillis()) { while (true) { delay(30_000); value = System.currentTimeMillis() } }
-    val start by remember { derivedStateOf { now.value / SLOT * SLOT } }
+    // Which six hours show: 0 is now, each Later one page on.
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    val start by remember { derivedStateOf { now.value / SLOT * SLOT + page * HOURS * 3_600_000L } }
     val progs = rememberProgrammes(listed, from = start, hours = HOURS)
     val sort by ctx.app.glassPrefs.guideSort.collectAsState()
     val channels = remember(listed, sort, favKeys, progs) { sortGuide(listed, sort, favKeys, withGuide = progs.filterValues { it.isNotEmpty() }.keys) }
@@ -132,19 +140,22 @@ fun GuideScreen(vm: MainViewModel, profile: Profile) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // OK steps to the next order; the choice stays on this TV.
                 TvButton("Sort: ${sort.label}", { ctx.app.glassPrefs.setGuideSort(GuideSort.entries[(sort.ordinal + 1) % GuideSort.entries.size]) })
+                // Both stay on screen (greyed at either end), so focus never drops when a page turns.
+                TvButton("Earlier", { page = (page - 1).coerceAtLeast(0); scope.launch { scroll.scrollTo(0) } }, enabled = page > 0)
+                TvButton("Later", { page = (page + 1).coerceAtMost(GUIDE_PAGES - 1); scope.launch { scroll.scrollTo(0) } }, enabled = page < GUIDE_PAGES - 1)
                 Box(Modifier.weight(1f)) { CategoryChips(cats, cat) { cat = it } }
             }
         }
         if (form.touch) {
             chips()
             Spacer(Modifier.height(8.dp))
-            NowBar(now) { scope.launch { scroll.animateScrollTo(0) } }
+            NowBar(now) { page = 0; scope.launch { scroll.animateScrollTo(0) } }
         } else {
             GuideHeader(focus, now)
             chips()
         }
         Spacer(Modifier.height(if (form.touch) 4.dp else 12.dp))
-        TimeBar(d, start, scroll, now)
+        TimeBar(d, start, scroll, now, day = guideDay(start, now.value))
         Spacer(Modifier.height(6.dp))
         if (showingFavourites && channels.isEmpty()) {
             FavouritesHint(
@@ -261,11 +272,22 @@ private fun NowBar(now: State<Long>, onNow: () -> Unit) {
     }
 }
 
+/** "Today", "Tomorrow" or the weekday ("Wednesday") that the guide page starting at [start] is on, seen from [now]. */
+internal fun guideDay(start: Long, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault(), locale: java.util.Locale = java.util.Locale.getDefault()): String {
+    // Whole days since 1970 on the wall clock there, so a page past midnight (or New Year) counts one day on.
+    fun day(t: Long) = Math.floorDiv(t + zone.getOffset(t), 86_400_000L)
+    return when (day(start) - day(now)) {
+        0L -> "Today"
+        1L -> "Tomorrow"
+        else -> java.text.SimpleDateFormat("EEEE", locale).apply { timeZone = zone }.format(java.util.Date(start))
+    }
+}
+
 @Composable
-internal fun TimeBar(d: GuideDims, start: Long, scroll: ScrollState, now: State<Long>) {
+internal fun TimeBar(d: GuideDims, start: Long, scroll: ScrollState, now: State<Long>, day: String = "Today") {
     Row(Modifier.fillMaxWidth().height(30.dp)) {
         Box(Modifier.width(d.chanW).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
-            Text("Today", fontSize = 14.sp, color = Tv.Muted, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
+            Text(day, fontSize = 14.sp, color = Tv.Muted, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
         }
         Spacer(Modifier.width(4.dp))
         Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(scroll, enabled = false)) {
