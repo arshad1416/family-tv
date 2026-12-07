@@ -41,7 +41,7 @@ class CatchUpTest {
     fun minutesCoverTheProgrammeAndFiveMore() {
         assertEquals(65, CatchUp.minutes(0, 60 * 60_000L))
         assertEquals(66, CatchUp.minutes(0, 60 * 60_000L + 1))
-        assertEquals(6, CatchUp.minutes(0, 0))
+        assertEquals(5, CatchUp.minutes(0, 0))
     }
 
     @Test

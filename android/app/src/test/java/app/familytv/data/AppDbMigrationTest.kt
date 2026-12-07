@@ -12,7 +12,7 @@ import org.robolectric.annotation.Config
 
 /** Opens a catalog written by an older app and checks the migration keeps its rows and fills the new columns. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = android.app.Application::class)
 class AppDbMigrationTest {
     @get:Rule
     val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDb::class.java)
