@@ -45,7 +45,7 @@ class UpdateIdentityFuzzTest {
     }
 
     @Test fun anUpdateWithTheRightPackageAndAnyUnreadableSignerPasses() {
-        for (installed in listOf(null, emptyList(), listOf(pool[0]))) for (signers in listOf(null, emptyList())) {
+        for (installed in listOf<List<String>?>(null, emptyList(), listOf(pool[0]))) for (signers in listOf<List<String>?>(null, emptyList())) {
             assertNull(UpdateIdentity.problem("app.familytv", installed, UpdateIdentity.Archive("app.familytv", signers)))
         }
     }
