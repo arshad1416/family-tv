@@ -95,6 +95,16 @@ class GlassCatalogTest {
     }
 
     @Test
+    fun countriesLeadWithTheHouseholdsThenAToZ() {
+        val counts = listOf("Germany", "Philippines", "Japan", "Arabic", "Pakistan", "India", "Bangladesh", "UK", "USA", "Canada", "Iran", OTHER_COUNTRY)
+            .withIndex().associate { (i, c) -> c to 100 - i }
+        assertEquals(
+            listOf("Canada", "USA", "UK", "Bangladesh", "India", "Japan", "Pakistan", "Philippines", "Arabic", "Germany", "Iran", OTHER_COUNTRY),
+            orderCountries(counts),
+        )
+    }
+
+    @Test
     fun searchMatchesWordStarts() {
         assertTrue(SearchText.matches("Star Wars: A New Hope", "star wa"))
         assertTrue(SearchText.matches("Pokémon: The Movie", "pokemon"))

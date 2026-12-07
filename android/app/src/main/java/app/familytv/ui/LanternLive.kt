@@ -1,5 +1,6 @@
 package app.familytv.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -60,6 +61,11 @@ internal fun LanternLiveBrowser(profile: Profile) {
     // Down from a category goes to the chosen country: by position it skipped the country row for the channel list.
     val toCountry = remember { PageEntry() }
     val intoList = rememberGoToChannels(toChannels, b.c, b.channels, b.loading)
+    // Up from the countries goes to the chosen category, as Up from the list's top row goes to the chosen country, so
+    // passing over another chip never picks it. Back steps up the same way: the list to its country, then the rail.
+    val toGenre = LocalPageEntry.current
+    var inList by remember { mutableStateOf(false) }
+    BackHandler(enabled = inList) { toCountry.focus() }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.gx)) {
             LazyRow(
@@ -82,14 +88,14 @@ internal fun LanternLiveBrowser(profile: Profile) {
                 items(b.countries, key = { it }) { x ->
                     LanternChip(
                         countryLabel(x), x == b.c, { b.pickCountry(x); if ((b.counts[x] ?: 0) > 0) intoList(x) },
-                        Modifier.focusProperties { down = toChannels.orNearest }.then(landing(toCountry, x == b.c)), small = true, onFocus = { hoverCountry.value = x },
+                        Modifier.focusProperties { down = toChannels.orNearest; up = toGenre.orNearest }.then(landing(toCountry, x == b.c)), small = true, onFocus = { hoverCountry.value = x },
                     )
                 }
             }
         }
         ChannelBrowser(
-            b.channels, b.favKeys, Modifier.weight(1f).fillMaxWidth(), side = false, header = null, loading = b.loading,
-            arrival = toChannels, backTo = profile, inGroup = b.group,
+            b.channels, b.favKeys, Modifier.weight(1f).fillMaxWidth().onFocusChanged { inList = it.hasFocus }, side = false, header = null, loading = b.loading,
+            arrival = toChannels, upTo = toCountry, backTo = profile, inGroup = b.group,
         )
     }
 }
