@@ -82,7 +82,7 @@ internal fun LanternLiveBrowser(profile: Profile) {
                     LanternChip(genreLabel(x, group), x == b.g, { b.pickGenre(x) }, entryPoint(x == b.g).focusProperties { down = toCountry.orNearest }, onFocus = { hoverGenre.value = x })
                 }
             }
-            if (b.g == ALL && hasNetworks(b.c)) Text("Sort: Networks first", fontSize = 14.gsp, color = Glass.Dim, maxLines = 1)
+            if (b.g == ALL) Text("Sort: Channel number", fontSize = 14.gsp, color = Glass.Dim, maxLines = 1)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.gx)) {
             LanternEyebrow("Country", color = Glass.Dim)

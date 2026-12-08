@@ -213,8 +213,8 @@ internal fun rememberLiveBrowse(profile: Profile): LiveBrowse? {
         when {
             g == FAVOURITES -> favChannels
             group != null -> groupChannels
-            // A country's whole list leads with its broadcast networks, each one's channels together.
-            g == ALL -> networksFirst(c, own.orEmpty()).withoutHidden(setup)
+            // A country's whole list is by number, each Prime channel after the live one it matches.
+            g == ALL -> numberWithPrimePairs(own.orEmpty()).withoutHidden(setup)
             else -> (own.orEmpty() + newsByCountry[c].orEmpty()).withoutHidden(setup)
         }
     }
@@ -401,6 +401,8 @@ internal fun ChannelBrowser(
     header: String?,
     loading: Boolean = false,
     entry: Boolean = false,
+    /** Search results: no preview column, so the channel names keep a readable width. */
+    search: Boolean = false,
     arrival: PageEntry? = null,
     leftTo: PageEntry? = null,
     /** Where Up from the first channel goes (Lantern: the chosen country). */
@@ -503,8 +505,8 @@ internal fun ChannelBrowser(
     if (Tv.lantern) {
         // Lantern: the list, then the focused channel's picture over its guide and the hint for the remote.
         Row(modifier.fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(24.gx)) {
-            list(Modifier.weight(1f).fillMaxHeight())
-            Column(Modifier.width(420.gx).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
+            list(Modifier.weight(1f).fillMaxHeight().then(if (search) Modifier.widthIn(min = 360.gx) else Modifier))
+            if (!search) Column(Modifier.width(420.gx).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.gx)) {
                 preview(Modifier.fillMaxWidth().height(236.gx))
                 if (shown != null) GuideBox(shown, shown.epgId?.let { progs[it] }.orEmpty(), Modifier.fillMaxWidth().weight(1f).arriveFade(shown, from = 0.35f, rise = false))
                 Text(hint, fontSize = 16.gsp, color = Glass.Dim, maxLines = 2)
@@ -512,8 +514,8 @@ internal fun ChannelBrowser(
         }
     } else if (side) {
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(18.gx)) {
-            preview(Modifier.width(520.gx).fillMaxHeight())
-            list(Modifier.weight(1f).fillMaxHeight())
+            if (!search) preview(Modifier.width(520.gx).fillMaxHeight())
+            list(Modifier.weight(1f).fillMaxHeight().then(if (search) Modifier.widthIn(min = 360.gx) else Modifier))
         }
     } else {
         Row(modifier.fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(18.gx)) {
@@ -713,7 +715,7 @@ private fun ChannelSearch(profile: Profile, q: String, sports: Boolean) {
     val r = results ?: return
     if (r.isEmpty() && onTv.isEmpty()) return EmptyState("No matches for \"$q\".")
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.gx)) {
-        if (r.isNotEmpty()) ChannelBrowser(r, favKeys, Modifier.weight(1f).fillMaxHeight(), side = true, header = "Results", entry = true) { log.picked(it) }
+        if (r.isNotEmpty()) ChannelBrowser(r, favKeys, Modifier.weight(1f).fillMaxHeight(), side = true, header = "Results", entry = true, search = onTv.isNotEmpty()) { log.picked(it) }
         if (onTv.isNotEmpty()) ProgrammeResults(onTv, if (r.isEmpty()) Modifier.weight(1f).fillMaxHeight() else Modifier.width(430.gx).fillMaxHeight(), entry = r.isEmpty())
     }
 }
