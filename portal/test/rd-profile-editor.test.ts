@@ -61,12 +61,16 @@ function editor(write?: (path:string, opts:RequestInit)=>Promise<unknown>, repor
     }
     else if(path.endsWith("/categories"))result={reported};
     else if(path==="/api/admin/lines")result={configured:false,lines:[]};
+    else if(path==="/api/admin/devices")result={devices:[]};
     else if(path==="/api/admin/profiles")result={profiles:[profile(),profile("cd34","Other")]};
     else result={ok:true};
     return new Response(JSON.stringify(result),{headers:{"content-type":"application/json"}});
   };
   const script=ADMIN_PAGE.split('<script>')[1].split('</script>')[0];
-  const api=runInNewContext(script.slice(0,script.lastIndexOf('\ndocument.querySelectorAll("nav button")'))+'\ntab = "profiles";\n({editProfile,navigate:()=>{tab="addons";renderVersion++;document.querySelector("#app").innerHTML="<p>Add-ons</p>";}})', {document,fetch,Response,localStorage:{getItem:(k:string)=>k==="ftv_admin"?"admin":stored.get(k)??null,setItem:(k:string,v:string)=>stored.set(k,v)},confirm:()=>true});
+  // Navigation goes through the address: setting the hash runs the page's route handler, as the browser would.
+  const holder:{api?:any}={};let hash='#/households/ab12';
+  const location={get hash(){return hash;},set hash(v:string){hash=v;queueMicrotask(()=>holder.api.handleRoute());}};
+  const api=holder.api=runInNewContext(script.slice(0,script.lastIndexOf('\n// ---- boot ----'))+'\nroute = {name:"households",id:"ab12"};\n// The in-page dialogs are answered here: yes.\nconfirmDialog = async()=>true;\n({editProfile,handleRoute,navigate:()=>{route={name:"insights",id:null};renderVersion++;document.querySelector("#app").innerHTML="<p>Add-ons</p>";}})', {document,fetch,Response,location,history:{replaceState(){}},setTimeout,clearTimeout,innerWidth:1280,crypto:{randomUUID:()=>'new-id'},localStorage:{getItem:(k:string)=>k==="ftv_admin"?"admin":stored.get(k)??null,setItem:(k:string,v:string)=>stored.set(k,v)}});
   const get=(selector:string)=>{const el=document.querySelector(selector);if(!el)throw new Error('Missing element '+selector);return el;};
   return {document,calls,get,navigate:api.navigate,open:(p: unknown=profile())=>api.editProfile(p)};
 }
@@ -102,17 +106,20 @@ describe("real profile editor credential integration",()=>{
     e.get('#rdkey').value='fixture-only-never-profile-key-456';await e.get('#save').onclick!();await settle();
     const saved=e.calls.find(c=>c.path==='/api/admin/profiles/ab12'&&c.opts.method==='PUT')!;
     expect(saved.opts.body).not.toContain('fixture-only');expect(JSON.parse(saved.opts.body as string)).toEqual({name:'Home',data:{sources:[],extraGuides:[],guidePins:{}}});
-    expect(e.document.querySelector('#rdkey')).toBeNull();
+    // Saving leaves the editor open but draws it again: the box that held the typed key is gone and its replacement is blank.
+    expect(e.get('#rdkey').value).toBe('');expect(e.get('#app').innerHTML).not.toContain('fixture-only');
     e.open();await settle();e.get('#rdkey').value='fixture-only-navigation-key-789';await e.get('#back').onclick!();await settle();
     expect(e.document.querySelector('#rdkey')).toBeNull();e.open(profile('cd34','Other'));await settle();expect(e.get('#rdkey').value).toBe('');
   });
-  it("places the key directly below the connected-account row before Categories without disconnecting OAuth",async()=>{
+  it("places the key directly below the connected-account row, in Playback, before Categories without disconnecting OAuth",async()=>{
     const e=editor();e.open({...profile(),realDebrid:{username:'fixture_account'}});await settle();
     const app=e.get('#app'),disconnect=e.get('#rdoff'),keyCard=e.get('#rd-api-key');
-    const connectionCard=disconnect.parent!;
-    const categoryCard=app.children.find(el=>el.querySelectorAll('h3').some(h=>h.textContent==='Categories'))!;
-    const keyIndex=app.children.indexOf(keyCard);
-    expect(app.children.indexOf(connectionCard)).toBe(keyIndex-1);expect(app.children.indexOf(categoryCard)).toBe(keyIndex+1);
+    const playback=e.get('#sec-playback'),connectionCard=disconnect.parent!;
+    const categoryPanel=app.querySelectorAll('[role="tabpanel"]').find(el=>el.querySelectorAll('h2').some(h=>h.textContent==='Categories'))!;
+    const keyIndex=playback.children.indexOf(keyCard);
+    expect(keyIndex).toBeGreaterThan(0);expect(playback.children.indexOf(connectionCard)).toBe(keyIndex-1);
+    // Categories is its own section, after Playback.
+    const panels=app.querySelectorAll('[role="tabpanel"]');expect(panels.indexOf(categoryPanel)).toBe(panels.indexOf(playback)+1);expect(categoryPanel.attrs.id).toBe('sec-categories');
     e.get('#rdkey').value='fixture-only-connected-key-123';await e.get('[data-save]').onclick!();await e.get('[data-remove]').onclick!();
     expect(e.get('#rdoff')).toBe(disconnect);expect(connectionCard.isConnected).toBe(true);
     expect(e.calls.filter(c=>c.path.endsWith('/realdebrid')&&c.opts.method==='DELETE')).toEqual([]);
@@ -153,8 +160,9 @@ describe("category list folding",()=>{
 describe("profile editor lifetime",()=>{
   it.each(["categories","lines"])("ignores delayed %s after Back or tab navigation",async(kind)=>{
     for(const leave of ["back","tab"]){
-      let finish!:()=>void;
-      const e=editor(undefined,{},new Map(),path=>path.endsWith('/'+kind)?new Promise<void>(r=>finish=r):Promise.resolve());
+      // Every request for this part waits, including the household list's own request for lines; they all finish together.
+      const waiting:(()=>void)[]=[];const finish=()=>waiting.forEach(r=>r());
+      const e=editor(undefined,{},new Map(),path=>path.endsWith('/'+kind)?new Promise<void>(r=>waiting.push(r)):Promise.resolve());
       e.open();await settle();
       if(leave==='back') {await e.get('#back').onclick!();await settle();} else e.navigate();
       const html=e.get('#app').innerHTML;finish();await settle();

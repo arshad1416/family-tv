@@ -6,7 +6,8 @@ function mount(api: (path: string, opts?: any) => Promise<unknown>, confirm = ()
   const card = { innerHTML: "", isConnected: true, querySelector: (s: string) => nodes[s] };
   const source = ADMIN_PAGE.match(/^function mountRdApiKey\(draft, card\) \{[\s\S]*?^\}/m)?.[0];
   expect(source, "credential control exists").toBeTruthy();
-  runInNewContext(source + '\nmountRdApiKey({id:"ab12"},card)', { card, api, confirm });
+  // Removal asks through the page's in-page dialog; the test answers it in place of the person.
+  runInNewContext(source + '\nmountRdApiKey({id:"ab12"},card)', { card, api, confirmDialog: async () => confirm() });
   return { nodes, card };
 }
 const settle = async () => { for(let i=0;i<10;i++) await Promise.resolve(); };
