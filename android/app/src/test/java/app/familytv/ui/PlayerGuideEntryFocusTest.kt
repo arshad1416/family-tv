@@ -1,6 +1,5 @@
 package app.familytv.ui
 
-import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -10,13 +9,18 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import app.familytv.FamilyTvApp
@@ -24,16 +28,14 @@ import app.familytv.data.CategoryEntity
 import app.familytv.data.ChannelEntity
 import app.familytv.data.Kind
 import app.familytv.data.ProgrammeEntity
-import java.time.Duration
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 
@@ -42,7 +44,12 @@ import org.robolectric.annotation.LooperMode
  * lands on a channel's "No guide information" placeholder; when the guide data arrives those cells are replaced, and
  * the focused one goes with them. Focus must stay on (or come back to) the playing channel's row: on the first
  * channel (the top row) and on a mid-list channel whose next channel has no guide data.
+ *
+ * The video and overlay are attached by hand (as the player does) from inside the rule's content, so the overlay's
+ * ComposeView finds the rule's window recomposer and frame clock rather than the process-wide AndroidUiDispatcher
+ * choreographer.
  */
+@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.PAUSED)
 @Config(
@@ -53,6 +60,8 @@ import org.robolectric.annotation.LooperMode
     instrumentedPackages = ["androidx.work"],
 )
 class PlayerGuideEntryFocusTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
     private val app get() = ApplicationProvider.getApplicationContext<FamilyTvApp>()
     private val list: ListKey = "s" to "news"
     private val base = (0 until 12).map { ChannelEntity("s", "$it", "Channel ${4437 + it}", 4437 + it, null, "news", null, null, 0, 0) }
@@ -65,54 +74,65 @@ class PlayerGuideEntryFocusTest {
         dao.upsertChannels(base)
     }
 
-    private fun idle(ms: Long) = repeat((ms / 16).toInt().coerceAtLeast(1)) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
-
-    /** Room answers on its own threads, so the main looper needs real time between its turns for a query's result to land. */
-    private fun idleReal(ms: Long) = repeat((ms / 25).toInt().coerceAtLeast(1)) { Thread.sleep(25); idle(32) }
-
-    /** Idles the looper in real time until [condition] holds, with a timeout. */
+    /**
+     * Room answers on its own threads, so give it real time between frames while the rule keeps pumping
+     * composition; rule.waitUntil alone only sleeps and never advances the frame clock.
+     */
     private fun waitUntil(timeout: Long = 5_000, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeout
         while (!condition()) {
             assertTrue("condition not met within ${timeout}ms", System.currentTimeMillis() < deadline)
-            idleReal(32)
+            Thread.sleep(25)
+            rule.waitForIdle()
         }
     }
 
-    private lateinit var activity: ComponentActivity
     private lateinit var overlay: ComposeView
     private val picks = mutableListOf<Int>()
 
-    /** Full-screen live TV with [playing] on, and the guide opened over it as the player's Back opens it. */
+    /**
+     * Full-screen live TV with [playing] on, and the guide opened over it as the player's Back opens it.
+     * The overlay is a ComposeView inside the rule's own content, so it shares the rule's recomposer
+     * and frame clock instead of the process-wide AndroidUiDispatcher choreographer.
+     */
     private fun openGuide(playing: Int) {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
-        activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        var open by mutableStateOf(false)
-        val root = FrameLayout(activity)
-        root.addView(View(activity), FrameLayout.LayoutParams(-1, -1)) // the video, which takes no focus on live TV
-        overlay = ComposeView(activity).apply {
-            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-            setContent {
-                FamilyTvTheme {
-                    AnimatedVisibility(open, enter = fadeIn(tween(300)), exit = fadeOut(tween(300))) {
-                        LiveGuide(
-                            GuideMode.Over, profile = null, playingList = list, channels = channels, playing = playing,
-                            categoriesOpen = false, onCategoriesOpen = {}, onPick = { _, _, i -> picks += i }, onWindow = {},
-                        )
+        val open = mutableStateOf(false)
+        rule.setContent {
+            AndroidView(
+                factory = { ctx ->
+                    FrameLayout(ctx).apply {
+                        addView(View(ctx), FrameLayout.LayoutParams(-1, -1)) // the video, which takes no focus on live TV
+                        val composeOverlay = ComposeView(ctx).apply {
+                            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                            setContent {
+                                FamilyTvTheme {
+                                    AnimatedVisibility(open.value, enter = fadeIn(tween(300)), exit = fadeOut(tween(300))) {
+                                        LiveGuide(
+                                            GuideMode.Over, profile = null, playingList = list, channels = channels, playing = playing,
+                                            categoriesOpen = false, onCategoriesOpen = {}, onPick = { _, _, i -> picks += i }, onWindow = {},
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        this@PlayerGuideEntryFocusTest.overlay = composeOverlay
+                        addView(composeOverlay, FrameLayout.LayoutParams(-1, -1))
                     }
-                }
-            }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
-        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
-        activity.setContentView(root)
-        idle(300)
+        rule.waitForIdle()
         // As PlayerController.openBigGuide and syncOverlayFocus do it.
-        open = true
-        overlay.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-        overlay.requestFocus()
+        rule.runOnUiThread {
+            open.value = true
+            overlay.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            overlay.requestFocus()
+        }
         // The guide's data and its entry focus arrive off the main thread, in real time.
         waitUntil { overlay.hasFocus() }
-        idleReal(300)
+        rule.waitForIdle()
     }
 
     /**
@@ -132,9 +152,11 @@ class PlayerGuideEntryFocusTest {
     }
 
     private fun press(code: Int) {
-        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        idle(300)
+        rule.runOnUiThread {
+            rule.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            rule.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        }
+        rule.waitForIdle()
     }
 
     private fun texts(): List<String> {
