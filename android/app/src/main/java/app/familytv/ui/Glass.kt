@@ -361,7 +361,7 @@ internal fun GlassLabel(text: String, modifier: Modifier = Modifier) {
  * becomes this page's search (backlog item 20); the focused pill says so when the TV has one.
  */
 @Composable
-internal fun GlassSearchBox(query: String, onQuery: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+internal fun GlassSearchBox(query: String, onQuery: (String) -> Unit, hint: String, modifier: Modifier = Modifier, result: PageEntry? = null) {
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var focused by remember { mutableStateOf(false) }
@@ -371,6 +371,20 @@ internal fun GlassSearchBox(query: String, onQuery: (String) -> Unit, hint: Stri
     val field = remember { FocusRequester() }
     LaunchedEffect(typing) { if (typing) { runCatching { field.requestFocus() }; keyboard?.show() } }
     val stopTyping = { keyboard?.hide(); runCatching { pill.requestFocus() }; typing = false }
+    // Search/Next lands on the page's first result when the caller marks one (the results may still be
+    // loading); with none, the neighbour below is the best there is.
+    var asked by remember { mutableStateOf(0) }
+    LaunchedEffect(asked) {
+        if (asked == 0) return@LaunchedEffect
+        val spot = result
+        if (spot != null) {
+            repeat(40) {
+                delay(50)
+                if (spot.attached > 0) return@LaunchedEffect spot.focus()
+            }
+        }
+        focusManager.moveFocus(FocusDirection.Down)
+    }
     val ctx = LocalContext.current
     // On Google TV the remote's mic button opens the Assistant, not this app, so the pill offers held OK.
     val speech = remember { voiceSearch().takeIf { it.resolveActivity(ctx.packageManager) != null } }
@@ -411,7 +425,7 @@ internal fun GlassSearchBox(query: String, onQuery: (String) -> Unit, hint: Stri
             textStyle = TextStyle(color = Glass.Text, fontSize = 15.gsp),
             cursorBrush = SolidColor(Glass.Text),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { stopTyping(); focusManager.moveFocus(FocusDirection.Down) }),
+            keyboardActions = KeyboardActions(onSearch = { stopTyping(); asked++ }),
             modifier = Modifier.fillMaxSize()
                 .focusRequester(field)
                 .focusProperties { canFocus = typing }

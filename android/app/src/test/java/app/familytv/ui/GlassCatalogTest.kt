@@ -1,5 +1,6 @@
 package app.familytv.ui
 
+import app.familytv.data.ChannelEntity
 import app.familytv.data.SearchText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -116,5 +117,73 @@ class GlassCatalogTest {
     fun newsChannelsAreKnownByTheirOwnName() {
         listOf("CA| CBC NEWS NETWORK HD", "CP24", "CP 24 Toronto", "CPAC", "BNN Bloomberg", "CA| CTV NEWS CHANNEL", "RDI").forEach { assertTrue(it, isNewsChannel(it)) }
         listOf("HGTV", "CTV Comedy", "Global Toronto", "CBC Toronto HD", "Newfoundland Life").forEach { assertFalse(it, isNewsChannel(it)) }
+    }
+
+    private fun ch(num: Int, name: String) = ChannelEntity("s", "$num", name, num, null, "c", null, null, 0, 0)
+
+    @Test
+    fun allChannelsSortByNumberThenName() {
+        val line = listOf(ch(310, "FOOD NETWORK"), ch(274, "GLOBAL CALGARY"), ch(274, "CITY TV CALGARY"), ch(192, "TSN 1"))
+        assertEquals(
+            listOf("TSN 1", "CITY TV CALGARY", "GLOBAL CALGARY", "FOOD NETWORK"),
+            numberWithPrimePairs(line).map { it.name },
+        )
+    }
+
+    /** Each real Prime channel lands directly after its live channel, even from far down the numbering. */
+    @Test
+    fun primesFollowTheirLiveChannels() {
+        val line = listOf(
+            ch(192, "PRIME: GLOBAL CALGARY RAW"), ch(193, "PRIME: CITYTV CALGARY RAW"),
+            ch(194, "PRIME: CITYTV MONTREAL RAW"), ch(196, "PRIME: FOOD NETWORK RAW"),
+            ch(197, "PRIME: DISCOVERY CHANNEL RAW"), ch(198, "PRIME: AMC CANADA RAW"),
+            ch(200, "PRIME: GLOBAL NEWS TORONTO RAW"),
+            ch(274, "GLOBAL CALGARY"), ch(275, "CITY TV CALGARY"), ch(276, "CITYTV MONTREAL"),
+            ch(277, "CITY TV MONTREAL"), ch(310, "FOOD NETWORK"), ch(311, "DISCOVERY CANADA"),
+            ch(312, "AMC"), ch(616, "GLOBAL NEWS TORONTO"), ch(620, "GLOBAL TORONTO"),
+        )
+        assertEquals(
+            listOf(
+                "GLOBAL CALGARY", "PRIME: GLOBAL CALGARY RAW",
+                "CITY TV CALGARY", "PRIME: CITYTV CALGARY RAW",
+                "CITYTV MONTREAL", "PRIME: CITYTV MONTREAL RAW",
+                "CITY TV MONTREAL",
+                "FOOD NETWORK", "PRIME: FOOD NETWORK RAW",
+                "DISCOVERY CANADA", "PRIME: DISCOVERY CHANNEL RAW",
+                "AMC", "PRIME: AMC CANADA RAW",
+                "GLOBAL NEWS TORONTO", "PRIME: GLOBAL NEWS TORONTO RAW",
+                "GLOBAL TORONTO",
+            ),
+            numberWithPrimePairs(line).map { it.name },
+        )
+    }
+
+    /** A Prime with no live match keeps its own number spot; several Prime matches keep their number order. */
+    @Test
+    fun unmatchedPrimesKeepTheirSpotAndManyMatchesKeepNumberOrder() {
+        val line = listOf(
+            ch(100, "PRIME: OMNI TELEVISION RAW"), ch(150, "TSN 1"),
+            ch(200, "PRIME: CITYTV MONTREAL RAW"), ch(201, "PRIME: CITY TV MONTREAL RAW"),
+            ch(243, "PRIME: LIFETIME (CANADA) RAW"), ch(400, "CITYTV MONTREAL"),
+        )
+        assertEquals(
+            listOf(
+                "PRIME: OMNI TELEVISION RAW", "TSN 1", "PRIME: LIFETIME (CANADA) RAW",
+                "CITYTV MONTREAL", "PRIME: CITYTV MONTREAL RAW", "PRIME: CITY TV MONTREAL RAW",
+            ),
+            numberWithPrimePairs(line).map { it.name },
+        )
+    }
+
+    @Test
+    fun primePairingIgnoresCountryPrefixes() {
+        val line = listOf(
+            ch(100, "CA| PRIME: GLOBAL CALGARY RAW"), ch(150, "US| GLOBAL CALGARY"),
+            ch(200, "CA| PRIME: GLOBAL CALGARY HD"),
+        )
+        assertEquals(
+            listOf("US| GLOBAL CALGARY", "CA| PRIME: GLOBAL CALGARY RAW", "CA| PRIME: GLOBAL CALGARY HD"),
+            numberWithPrimePairs(line).map { it.name },
+        )
     }
 }

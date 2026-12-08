@@ -4,8 +4,6 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.TimeZone
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LanternLayoutsTest {
@@ -38,13 +36,5 @@ class LanternLayoutsTest {
         assertEquals("Hockey nights", genreLabel("${GROUP_PREFIX}7", "Hockey nights"))
         assertEquals("All countries", countryLabel(ALL))
         assertEquals("Canada", countryLabel("Canada"))
-    }
-
-    @Test
-    fun onlyCanadaAndTheUsaSortNetworksFirst() {
-        assertTrue(hasNetworks("Canada"))
-        assertTrue(hasNetworks("USA"))
-        assertFalse(hasNetworks("India"))
-        assertFalse(hasNetworks(null))
     }
 }
