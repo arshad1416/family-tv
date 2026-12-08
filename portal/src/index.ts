@@ -4,7 +4,7 @@ import { probe } from "./reachability";
 import { ADMIN_PAGE } from "./admin-page";
 import { preferServer, suggestions } from "./advice";
 import { daysLeft, loginFromLineUrl, Panel, PanelError, RENEW_MONTHS } from "./panel";
-import { USAGE_APPS, USAGE_BATCH_MAX, USAGE_KEEP_MS, usageEvent } from "./usage";
+import { USAGE_APPS, USAGE_BATCH_MAX, USAGE_DAILY_KEEP_MS, USAGE_KEEP_MS, torontoDay, usageEvent } from "./usage";
 import { addonStates, validateAddon, type AddonRow, type DeviceAddon, type PurchaseStatus } from "./addons";
 import { SCORE_LEAGUES, scoresFor } from "./scores";
 import { classifyProgrammes, sportKey, type ProgrammeIn } from "./sportnow";
@@ -402,6 +402,7 @@ async function deviceHeartbeat(req: Request, env: Env) {
   await env.DB.prepare("UPDATE devices SET last_seen = ?, app_version = COALESCE(?, app_version), status_json = ?, country = ? WHERE id = ?")
     .bind(now, clip(b.appVersion), JSON.stringify(normalizeGuideStatus(b.status)).slice(0, 8000), country(req), d.id)
     .run();
+  await recordCrash(env, d.id, b.status, clip(b.appVersion) ?? d.app_version ?? null, now).catch(console.error);
   return json({
     paired: !!d.profile_id,
     lock: d.profile_id ? deviceLock(d) : null,
@@ -413,6 +414,21 @@ async function deviceHeartbeat(req: Request, env: Env) {
     // The same for viewers, favourites, hidden channels, groups and reminders (/api/device/state).
     stateSeq: d.profile_id ? await stateSeq(env, d.profile_id) : null,
   });
+}
+
+/** Every heartbeat repeats the TV's last crash; UNIQUE(device_id, at) keeps one row per crash, and 50 per TV. */
+async function recordCrash(env: Env, deviceId: string, status: unknown, deviceVersion: string | null, now: number) {
+  const c = status && typeof status === "object" ? (status as Record<string, unknown>).lastCrash : null;
+  if (!c || typeof c !== "object") return;
+  const { at, trace } = c as { at?: unknown; trace?: unknown };
+  if (typeof at !== "number" || !Number.isFinite(at) || typeof trace !== "string") return;
+  // Traces start "<version> on <device>"; fall back to the version the TV reported.
+  const lead = trace.split(" on ", 2)[0];
+  const version = trace.includes(" on ") && /^v?\d+(\.\d+)*[\w.+-]*$/.test(lead) && lead.length <= 40 ? lead : deviceVersion;
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO crashes (device_id, at, app_version, trace, seen_at) VALUES (?,?,?,?,?)").bind(deviceId, Math.round(at), version, trace.slice(0, 4000), now),
+    env.DB.prepare("DELETE FROM crashes WHERE device_id = ? AND id NOT IN (SELECT id FROM crashes WHERE device_id = ? ORDER BY at DESC, id DESC LIMIT 50)").bind(deviceId, deviceId),
+  ]);
 }
 
 /** New telemetry counts have a numeric schema; the renderer independently handles old stored data. */
@@ -1071,11 +1087,65 @@ async function usagePush(req: Request, env: Env) {
       .bind(d.id, d.profile_id, b.app, version, e.at, e.screen, e.action, e.value),
   );
   stmts.push(env.DB.prepare("DELETE FROM usage_events WHERE at < ?").bind(now - USAGE_KEEP_MS));
+  // The same events rolled up per Toronto day, kept 400 days.
+  const daily = new Map<string, { day: string; screen: string; action: string; value: string; n: number }>();
+  for (const e of events) {
+    const day = torontoDay(e.at), value = e.value ?? "";
+    const k = [day, e.screen, e.action, value].join("\u0000");
+    const row = daily.get(k) ?? { day, screen: e.screen, action: e.action, value, n: 0 };
+    row.n++;
+    daily.set(k, row);
+  }
+  for (const r of daily.values()) {
+    stmts.push(
+      env.DB.prepare(
+        "INSERT INTO usage_daily (day, device_id, profile_id, app, screen, action, value, n) VALUES (?,?,?,?,?,?,?,?) " +
+          "ON CONFLICT (day, device_id, profile_id, app, screen, action, value) DO UPDATE SET n = n + excluded.n",
+      ).bind(r.day, d.id, d.profile_id, b.app, r.screen, r.action, r.value, r.n),
+    );
+  }
+  stmts.push(env.DB.prepare("DELETE FROM usage_daily WHERE day < ?").bind(torontoDay(now - USAGE_DAILY_KEEP_MS)));
   await env.DB.batch(stmts);
   return json({ ok: true, on: true, saved: events.length });
 }
 
 // ---------- admin API ----------
+
+/** Usage history and crashes for the "Usage & errors" tab, over the last `days` Toronto days. */
+async function adminUsage(env: Env, url: URL) {
+  const raw = Number(url.searchParams.get("days") ?? 30);
+  const days = Number.isInteger(raw) && raw >= 1 && raw <= 400 ? raw : 30;
+  const now = Date.now();
+  const since = torontoDay(now - (days - 1) * 24 * 3600_000);
+  const q = <T>(sql: string, ...args: unknown[]) => env.DB.prepare(sql).bind(...args).all<T>().then((r) => r.results);
+  const [daily, top, perDevice, failures, crashes, profs] = await Promise.all([
+    q(
+      `SELECT day, SUM(n) AS events, SUM(CASE WHEN action = 'play_start' THEN n ELSE 0 END) AS plays,
+              SUM(CASE WHEN action = 'play_fail' THEN n ELSE 0 END) AS fails, SUM(CASE WHEN action = 'error' THEN n ELSE 0 END) AS errors,
+              COUNT(DISTINCT device_id) AS devices
+         FROM usage_daily WHERE day >= ? GROUP BY day ORDER BY day`,
+      since,
+    ),
+    q("SELECT screen, action, value, SUM(n) AS n, COUNT(DISTINCT device_id) AS devices FROM usage_daily WHERE day >= ? GROUP BY screen, action, value ORDER BY n DESC LIMIT 60", since),
+    q(
+      `SELECT u.device_id AS deviceId, d.nickname, p.name AS profileName, u.app, SUM(u.n) AS events,
+              SUM(CASE WHEN u.action = 'play_start' THEN u.n ELSE 0 END) AS plays, SUM(CASE WHEN u.action = 'play_fail' THEN u.n ELSE 0 END) AS fails, MAX(u.day) AS lastDay
+         FROM usage_daily u JOIN devices d ON d.id = u.device_id LEFT JOIN profiles p ON p.id = u.profile_id
+        WHERE u.day >= ? GROUP BY u.device_id, u.app ORDER BY events DESC`,
+      since,
+    ),
+    q("SELECT action, value, SUM(n) AS n, COUNT(DISTINCT device_id) AS devices FROM usage_daily WHERE day >= ? AND action IN ('play_fail', 'error') GROUP BY action, value ORDER BY n DESC", since),
+    q(
+      `SELECT c.device_id AS deviceId, d.nickname, c.at, c.app_version AS appVersion, c.trace
+         FROM crashes c JOIN devices d ON d.id = c.device_id WHERE c.at >= ? ORDER BY c.at DESC LIMIT 100`,
+      now - days * 24 * 3600_000,
+    ),
+    env.DB.prepare("SELECT name, data_enc FROM profiles ORDER BY name").all<{ name: string; data_enc: string }>().then((r) => r.results),
+  ]);
+  const statsOff: string[] = [];
+  for (const r of profs) if (!(await openJson<ProfileData>(env.CONFIG_KEY, r.data_enc))?.usageStats) statsOff.push(r.name);
+  return json({ days, daily, top, perDevice, failures, crashes, statsOff });
+}
 
 async function adminDevices(env: Env) {
   const { results } = await env.DB.prepare(
@@ -1723,6 +1793,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   if (p.startsWith("/api/admin/")) {
     requireAdmin(req, env);
     if (m === "GET" && p === "/api/admin/devices") return adminDevices(env);
+    if (m === "GET" && p === "/api/admin/usage") return adminUsage(env, url);
     if (m === "POST" && p === "/api/admin/pair") return adminPair(req, env);
     if (m === "GET" && p === "/api/admin/profiles") return adminProfiles(env);
     if (m === "POST" && p === "/api/admin/profiles") return adminSaveProfile(req, env, null);

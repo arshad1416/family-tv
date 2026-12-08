@@ -4,7 +4,7 @@ import { ADMIN_PAGE } from '../src/admin-page';
 const settle=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 function mount() {
   const nodes:any={}; const node=(s:string)=>nodes[s]??=({innerHTML:'',value:'',focus(){},classList:{toggle(){}}});
-  const nav=['devices','profiles','lines','addons'].map(tab=>({dataset:{tab},classList:{toggle(){}},onclick:null as any}));
+  const nav=['devices','profiles','lines','addons','usage'].map(tab=>({dataset:{tab},classList:{toggle(){}},onclick:null as any}));
   const pending:{path:string,resolve:(v:any)=>void,reject:(e:any)=>void}[]=[];
   const context:any={location:{origin:'https://portal.test',hash:''},document:{querySelector:node,querySelectorAll:(s:string)=>s==='nav button'?nav:[]},localStorage:{getItem:()=> 'admin',setItem(){},removeItem(){}},setInterval(){},fetch:(path:string)=>new Promise((resolve,reject)=>pending.push({path,resolve:(data:any)=>resolve({ok:true,status:200,json:async()=>data}),reject})),console};
   runInNewContext(ADMIN_PAGE.match(/<script>([\s\S]*?)<\/script>/)![1],context);

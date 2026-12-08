@@ -60,3 +60,11 @@ export function usageEvent(e: unknown, now: number): UsageEvent | null {
   const value = typeof v === "number" && Number.isFinite(v) ? String(Math.round(v * 1000) / 1000) : has(USAGE_WORDS, v) ? v : null;
   return { at, screen: r.screen, action: r.action, value };
 }
+
+/** Daily rollups (usage_daily) are kept far longer than the raw events. */
+export const USAGE_DAILY_KEEP_MS = 400 * 24 * 3600_000;
+
+const toronto = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** The YYYY-MM-DD day (Toronto time) a timestamp falls on; en-CA formats as that already. */
+export const torontoDay = (ms: number) => toronto.format(ms);
