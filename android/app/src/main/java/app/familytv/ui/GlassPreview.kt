@@ -41,12 +41,19 @@ private const val PREVIEW_DELAY_MS = 1_500L
 /**
  * The live preview on the TV's Live TV and Sports pages: the focused channel plays in the preview
  * box once focus has rested on it for [PREVIEW_DELAY_MS]. Lines allow one connection, so it
- * stops when focus moves on, when the app goes to the background, and (via [stop]) before a
+ * stops when focus moves on, when the app goes to the background, and (via [stopForFullScreen]) before a
  * channel opens full screen. Until then the box shows the programme's picture and Now/Next.
  */
-internal class LivePreview(private val context: Context) {
+internal open class LivePreview(private val context: Context) {
     private var player: ExoPlayer? = null
     private var view: PlayerView? = null
+
+    /** Bumped by [stop], [stopForFullScreen] and [release]: a play suspended across one must not start. */
+    private var generation = 0
+
+    /** True while full screen is opening or the app is in the background, until [onResume]. */
+    private var held = false
+    private var released = false
 
     /** True from the moment a channel starts loading until it stops: the box shows the video. */
     var active by mutableStateOf(false)
@@ -80,12 +87,16 @@ internal class LivePreview(private val context: Context) {
             }
     }
 
-    /** Plays [channel] in the box. */
-    suspend fun play(channel: ChannelEntity) {
+    /** The stream URL for [channel], or null when a recording or Settings says no previews. */
+    protected open suspend fun resolveUrl(channel: ChannelEntity): String? {
         // A recording holds the line's one stream: no previews while it runs. Nor with previews turned off in Settings.
-        if (context.app.recordings.active() != null || !context.app.glassPrefs.livePreviews.value) return
-        val profile = context.app.portal.cachedConfig?.profile ?: return
-        val url = Streams(context.app.db, profile).live(channel) ?: return
+        if (context.app.recordings.active() != null || !context.app.glassPrefs.livePreviews.value) return null
+        val profile = context.app.portal.cachedConfig?.profile ?: return null
+        return Streams(context.app.db, profile).live(channel)
+    }
+
+    /** Starts [url] in the box. */
+    protected open fun start(url: String) {
         val p = ensure()
         active = true
         anyActive = true
@@ -94,21 +105,42 @@ internal class LivePreview(private val context: Context) {
         p.playWhenReady = true
     }
 
+    /** Plays [channel] in the box. */
+    suspend fun play(channel: ChannelEntity) {
+        val gen = generation
+        if (held || released) return
+        val url = resolveUrl(channel) ?: return
+        // Stopped, held or released while the lookups suspended (or the follow delay ran): the line is not ours.
+        if (gen != generation || held || released) return
+        start(url)
+    }
+
     /** Stops the stream, freeing the line's connection. */
     fun stop() {
+        generation++
         active = false
         anyActive = false
         player?.run { stop(); clearMediaItems() }
     }
 
+    /** Stops and holds until [onResume]: full screen is opening, or the app went to the background. */
+    fun stopForFullScreen() {
+        held = true
+        stop()
+    }
+
     fun release() {
+        released = true
         stop()
         view?.player = null
         player?.release()
         player = null
     }
 
-    fun onResume() { resumed++ }
+    fun onResume() {
+        held = false
+        resumed++
+    }
 
     @OptIn(UnstableApi::class)
     fun view(context: Context): View = view ?: (LayoutInflater.from(context).inflate(R.layout.preview_player, null) as PlayerView).apply {
@@ -129,7 +161,7 @@ internal fun rememberLivePreview(): LivePreview {
     DisposableEffect(lifecycle) {
         val watch = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_STOP -> preview.stop()
+                Lifecycle.Event.ON_STOP -> preview.stopForFullScreen()
                 Lifecycle.Event.ON_START -> preview.onResume()
                 else -> Unit
             }
