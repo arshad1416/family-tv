@@ -23,8 +23,10 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
 import app.familytv.FamilyTvApp
 import app.familytv.data.CategoryEntity
+import app.familytv.data.ChannelEntity
 import app.familytv.data.Kind
 import app.familytv.data.MovieEntity
+import app.familytv.data.ProgrammeEntity
 import app.familytv.data.searchMovies
 import app.familytv.portal.Profile
 import app.familytv.user.Design
@@ -168,5 +170,46 @@ class SearchScreenFocusTest {
         rule.waitUntil(20_000) { rule.onAllNodes(hasText(expected)).fetchSemanticsNodes().isNotEmpty() }
         val starts = rule.onAllNodes(hasText(expected)).fetchSemanticsNodes().map { it.boundsInRoot.left }
         assertTrue("the row kept its old scroll: $starts", starts.any { it >= 0f })
+    }
+
+    /**
+     * Search again while the results column sits scrolled down: the first row is not composed, so a
+     * one-shot request that only checks it didn't throw gives up and lands on a lower row.
+     */
+    @Test
+    fun aSearchWithTheRowsScrolledAwayStillLandsOnTheFirstRow() {
+        runBlocking {
+            val dao = app.db.catalog()
+            dao.upsertCategories(listOf(CategoryEntity("s", Kind.LIVE, "1", "UK| NEWS", 1, 0)))
+            dao.upsertChannels((0 until 12).map { ChannelEntity("s", "n$it", "News Network $it", 100 + it, null, "1", "epg$it", null, 0, 0) })
+            val now = System.currentTimeMillis()
+            dao.insertProgrammes((0 until 12).map { ProgrammeEntity(epgId = "epg$it", start = now - 60_000, stop = now + 3_600_000, title = "News Hour $it", description = null) })
+            dao.upsertMovies((0 until 8).map { MovieEntity("s", "m$it", "News Film $it", null, "10", "7.0", "mp4", null, 1, 0, titleKey = "news film $it") })
+        }
+        open()
+        pill().requestFocus()
+        rule.waitForIdle()
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionCenter) }
+        type("news")
+        search()
+        waitOn(leftmost("News Network"))
+
+        // Walk down into the lower rows: the column scrolls and the Channels row leaves composition.
+        repeat(3) {
+            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+            rule.waitForIdle()
+        }
+        val lower = focused()
+        assertTrue("the results did not scroll", lower != null && lower.boundsInRoot.top > 250f)
+
+        // Search the same query again from the box: the first row must be brought back and focused.
+        pill().requestFocus()
+        rule.waitForIdle()
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitUntilAtLeastOneExists(hasSetTextAction() and isFocused(), 10_000)
+        rule.onNode(hasSetTextAction()).performImeAction()
+        waitOn(leftmost("News Network"))
+        val first = leftmost("News Network")
+        assertTrue("the Channels row is off screen at ${first.boundsInRoot.top}", first.boundsInRoot.top in 0f..250f)
     }
 }
