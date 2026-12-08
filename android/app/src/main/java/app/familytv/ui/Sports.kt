@@ -90,7 +90,7 @@ data class SportGroups(val bySport: Map<Sport, List<ChannelEntity>>, val tags: M
 /** How long to wait before sorting again: just after [until], but never sooner than a minute or later than [RESORT_MS]. */
 internal fun resortDelay(until: Long?, now: Long): Long = until?.let { (it - now + 5_000).coerceIn(60_000, RESORT_MS) } ?: RESORT_MS
 
-/** The big sports networks, in the order their channels lead a sport's list (as [networksFirst] does by country). */
+/** The big sports networks, in the order their channels lead a sport's list. */
 private val SPORT_NETWORKS: List<Regex> = listOf(
     "ESPN",
     "TSN",

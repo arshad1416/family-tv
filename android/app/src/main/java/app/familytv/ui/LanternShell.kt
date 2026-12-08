@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -122,6 +123,7 @@ internal fun LanternHome(vm: MainViewModel, config: DeviceConfig) {
     val shell = remember { GlassShell(queries, glow, barHidden, darkPages, mutableStateOf(null), saverState, weather = weather) }
     val prefs = app.glassPrefs
     var railFocused by remember { mutableStateOf(false) }
+    var railAt by remember { mutableStateOf<LanternDest?>(null) }
     var anyFocused by remember { mutableStateOf(false) }
     var exitAsk by remember { mutableStateOf(false) }
     val focusRail = { runCatching { railFocus.getValue(dest).requestFocus() } }
@@ -132,12 +134,22 @@ internal fun LanternHome(vm: MainViewModel, config: DeviceConfig) {
         // A page still reading its rows has nothing to focus yet: ask until focus has left the rail.
         repeat(20) { delay(50); runCatching { pageFocus.requestFocus() }; if (!railFocused) return@LaunchedEffect }
     }
+    // Back to Home also moves the ring there, once the page under has changed.
+    var backHome by remember { mutableIntStateOf(0) }
+    LaunchedEffect(backHome) {
+        if (backHome == 0) return@LaunchedEffect
+        repeat(20) {
+            if (railAt == LanternDest.Home) return@LaunchedEffect
+            runCatching { railFocus.getValue(LanternDest.Home).requestFocus() }
+            delay(20)
+        }
+    }
 
     // Back from a page goes to the rail; on the rail it goes to Home, and on Home it asks before leaving.
     BackHandler(enabled = anyFocused && !railFocused && !barHidden.value) { Usage.log(Usage.Action.BACK); focusRail() }
     val search = dest.tab?.let { queries.getValue(it) }
     BackHandler(enabled = railFocused && search != null && search.value.isNotEmpty()) { search?.value = "" }
-    BackHandler(enabled = (railFocused || !anyFocused) && !barHidden.value && dest != LanternDest.Home && search?.value.isNullOrEmpty()) { dest = LanternDest.Home }
+    BackHandler(enabled = (railFocused || !anyFocused) && !barHidden.value && dest != LanternDest.Home && search?.value.isNullOrEmpty()) { dest = LanternDest.Home; backHome++ }
     BackHandler(enabled = (railFocused || !anyFocused) && !barHidden.value && dest == LanternDest.Home) { exitAsk = true }
     LaunchedEffect(Unit) { delay(50); focusRail() }
 
@@ -193,7 +205,8 @@ internal fun LanternHome(vm: MainViewModel, config: DeviceConfig) {
                     if (!barHidden.value) {
                         LanternRail(
                             dest, railFocus, pageFocus, { dest = it; entering++ }, viewer?.name, { picking = true }.takeIf { hasViewers },
-                            Modifier.onFocusChanged { railFocused = it.hasFocus },
+                            onFocus = { railAt = it },
+                            modifier = Modifier.onFocusChanged { railFocused = it.hasFocus },
                         )
                     }
                     // The restorer needs its own focus group. Without one its "enter" applied to every focusable below
@@ -230,7 +243,7 @@ private fun LanternPage(dest: LanternDest, vm: MainViewModel, config: DeviceConf
                 Text(dest.label, fontSize = 34.gsp, fontWeight = FontWeight.Bold, fontFamily = HeadingFont, color = Glass.Text, maxLines = 1)
                 Spacer(Modifier.weight(1f))
                 GlassClock()
-                if (query != null && tab != null) GlassSearchBox(query.value, { query.value = it }, tab.searchHint)
+                if (query != null && tab != null) GlassSearchBox(query.value, { query.value = it }, tab.searchHint, result = if (query.value.trim().length >= 2) pageEntry() else null)
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -253,6 +266,7 @@ private fun LanternPage(dest: LanternDest, vm: MainViewModel, config: DeviceConf
  * The left rail: the lantern mark, then an icon and label for each destination (the chosen one filled amber), and at the foot who is
  * watching when this TV has viewers. Right goes into the page; focus alone doesn't change the page, OK does (and moves into it).
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun LanternRail(
     selected: LanternDest,
@@ -261,12 +275,13 @@ private fun LanternRail(
     onPick: (LanternDest) -> Unit,
     who: String?,
     onWho: (() -> Unit)?,
+    onFocus: (LanternDest) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(26.gx)
     Column(
         modifier.width(108.gx).fillMaxHeight().background(Glass.Fill, shape).border(1.dp, Glass.Line, shape)
-            .focusGroup().padding(vertical = 18.gx),
+            .focusProperties { enter = { focus.getValue(selected) } }.focusGroup().padding(vertical = 18.gx),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.gx),
     ) {
@@ -278,7 +293,8 @@ private fun LanternRail(
             val on = d == selected
             FocusBox(
                 onClick = { onPick(d) }, scale = 1.05f, shape = RoundedCornerShape(16.gx), color = if (on) Glass.Selected else Color.Transparent,
-                modifier = Modifier.size(92.gx, 62.gx).focusRequester(focus.getValue(d)).focusProperties { right = toPage },
+                modifier = Modifier.size(92.gx, 62.gx).focusRequester(focus.getValue(d)).focusProperties { right = toPage }
+                    .onFocusChanged { if (it.isFocused) onFocus(d) },
                 contentAlignment = Alignment.Center,
             ) { focused ->
                 val ink = when { on -> Glass.OnSelected; focused -> Glass.Text; else -> Glass.Dim }

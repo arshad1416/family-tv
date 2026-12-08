@@ -189,31 +189,52 @@ fun orderCountries(count: Map<String, Int>): List<String> =
         compareBy<String>({ it == OTHER_COUNTRY }, { LEADING_COUNTRIES.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.lowercase() }),
     )
 
-/**
- * The broadcast networks that lead a country's channels under All Countries, in this order. Each
- * pattern is matched at the start of the channel's name without its country prefix ("CA| CBC Toronto HD").
- */
-private val NETWORKS: Map<String, List<Regex>> = mapOf(
-    "Canada" to listOf(
-        "CBC", "CTV ?2?", "GLOBAL", "CITY ?TV|CITY", "OMNI", "CHCH", "TVO", "ICI|RADIO[- ]CANADA|SRC", "TVA", "NOOVO",
-    ),
-    // The networks' own sports, news and business channels are cable channels, not the network.
-    "USA" to listOf("ABC", "CBS", "NBC", "FOX", "PBS", "(?:THE )?CW").map { "(?:$it)(?! (?:SPORTS?|NEWS|BUSINESS|DEPORTES|SOCCER|WEATHER|GOLF)\\b)" },
-).mapValues { (_, names) -> names.map { Regex("""^\W*(?:$it)\b""", RegexOption.IGNORE_CASE) } }
+private val PRIME_PARENS = Regex("""\s*\((?:CANADA|R|HD)\)""", RegexOption.IGNORE_CASE)
+private val PRIME_WORDS = Regex("""\b(?:RAW|HD|SD|FHD|UHD|4K|CANADA|CHANNEL|TELEVISION)\b""", RegexOption.IGNORE_CASE)
 
-/** Whether [country] has a networks list ([networksFirst] sorts its channels). */
-fun hasNetworks(country: String?): Boolean = country != null && country in NETWORKS
+private val CITY_TV = Regex("""\bCITY\s*TV\b""")
+private val TV_WORD = Regex("""\bTV\b""")
+
+private fun isPrime(name: String): Boolean = Names.channel(name).trim().startsWith("PRIME:", ignoreCase = true)
+
+/** The pairing key: "PRIME: CITYTV CALGARY RAW" and "CITY TV CALGARY" are both CITYCALGARY. */
+private fun primeKey(name: String): String =
+    Names.channel(name).trim().uppercase()
+        .removePrefix("PRIME:")
+        .replace(PRIME_PARENS, "")
+        .replace(PRIME_WORDS, "")
+        // CITYTV and CITY TV must pair; TV inside other names (CTV, TVA, YTV) stays.
+        .replace(CITY_TV, "CITY")
+        .replace(TV_WORD, "")
+        .filter(Char::isLetterOrDigit)
 
 /**
- * [channels] of [country] with the broadcast networks first, each network's channels together (every
- * CBC, then every CTV, then Global…) and in name order; the rest follow in the order they came
- * (so the provider's Prime and cable lists come after). Countries with no network list are unchanged.
+ * [channels] by number (then name), each Prime channel moved to sit directly after the lowest-numbered
+ * live channel it matches. A Prime with no match keeps its own number position; several Primes matching
+ * the same live channel keep their number order. Primes never pair with each other.
  */
-fun networksFirst(country: String?, channels: List<ChannelEntity>): List<ChannelEntity> {
-    val networks = NETWORKS[country] ?: return channels
-    val grouped = channels.groupBy { c -> Names.channel(c.name).let { n -> networks.indexOfFirst { it.containsMatchIn(n) } } }
-    val byName = compareBy<ChannelEntity, String>(String.CASE_INSENSITIVE_ORDER) { Names.channel(it.name) }
-    return networks.indices.flatMap { grouped[it].orEmpty().sortedWith(byName) } + grouped[-1].orEmpty()
+fun numberWithPrimePairs(channels: List<ChannelEntity>): List<ChannelEntity> {
+    val byNumber = channels.sortedWith(compareBy<ChannelEntity>({ it.num }, { Names.channel(it.name) }))
+    val firstLive = mutableMapOf<String, ChannelEntity>()
+    byNumber.filterNot { isPrime(it.name) }.forEach { firstLive.putIfAbsent(primeKey(it.name), it) }
+    val paired = mutableMapOf<ChannelEntity, MutableList<ChannelEntity>>()
+    val unmatched = mutableSetOf<ChannelEntity>()
+    byNumber.filter { isPrime(it.name) }.forEach { prime ->
+        val live = firstLive[primeKey(prime.name)]
+        if (live != null) paired.getOrPut(live) { mutableListOf() }.add(prime) else unmatched.add(prime)
+    }
+    return buildList {
+        byNumber.forEach { c ->
+            when {
+                c in unmatched -> add(c)
+                isPrime(c.name) -> Unit
+                else -> {
+                    add(c)
+                    paired[c]?.let(::addAll)
+                }
+            }
+        }
+    }
 }
 
 /** The categories of [cats] in [provider]. */

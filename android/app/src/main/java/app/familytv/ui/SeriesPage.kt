@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -237,7 +239,7 @@ fun SeriesPage(profile: Profile, group: SeriesGroup, visible: List<CategoryEntit
         }
     }
     val providerSeason = info?.seasons?.firstOrNull { it.number == season }
-    val seasonOverview = providerSeason?.overview ?: extras?.overview
+    val seasonOverview = (providerSeason?.overview ?: extras?.overview)?.takeUnless(::looksLikeImagePath)
     val seasonTrailer = providerSeason?.trailer ?: extras?.trailer
     val next = remember(episodes, progress) { nextEpisode(episodes, ::progressOf) }
     val seasonWatched = inSeason.isNotEmpty() && inSeason.all { progressOf(it)?.watched == true }
@@ -276,7 +278,18 @@ fun SeriesPage(profile: Profile, group: SeriesGroup, visible: List<CategoryEntit
     var sheet by remember(v.key) { mutableStateOf<XtreamParser.Episode?>(null) }
     var preview by remember(v.key, season) { mutableStateOf<XtreamParser.Episode?>(null) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(info != null) { if (info != null && !form.touch) { delay(60); runCatching { first.requestFocus() } } }
+    val actions = rememberLazyListState()
+    var inside by remember { mutableStateOf(false) }
+    // The Play button arrives with the episodes, after the page has opened; keep asking until it holds focus.
+    LaunchedEffect(info != null, next) {
+        if (info == null || form.touch) return@LaunchedEffect
+        runCatching { actions.scrollToItem(0) }
+        repeat(REFOCUS_TRIES) {
+            delay(REFOCUS_STEP_MS)
+            runCatching { first.requestFocus() }
+            if (inside) return@LaunchedEffect
+        }
+    }
 
     val list: @Composable (Modifier) -> Unit = { mod ->
         LazyColumn(mod, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
@@ -300,7 +313,7 @@ fun SeriesPage(profile: Profile, group: SeriesGroup, visible: List<CategoryEntit
                 }
             }
             item("actions") {
-                LazyRow(Modifier.focusRestorer(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyRow(Modifier.focusRestorer(), state = actions, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (next != null) item("play") {
                         val resume = ProgressRules.started(progressOf(next))
                         TvButton(
@@ -364,7 +377,7 @@ fun SeriesPage(profile: Profile, group: SeriesGroup, visible: List<CategoryEntit
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onFocusChanged { inside = it.hasFocus }) {
         when (form) {
             FormFactor.Phone -> list(Modifier.fillMaxSize())
             FormFactor.Tablet -> Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
@@ -388,6 +401,12 @@ fun SeriesPage(profile: Profile, group: SeriesGroup, visible: List<CategoryEntit
             )
         }
     }
+}
+
+/** A provider's placeholder such as "images/noposter.jpg" is not a description. */
+private fun looksLikeImagePath(text: String): Boolean {
+    val path = text.trim().lowercase()
+    return path.endsWith(".jpg") || path.endsWith(".png") || path.endsWith(".webp")
 }
 
 /** The copy already being watched, else the family's language nearest Settings' Stream quality. */

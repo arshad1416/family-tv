@@ -40,34 +40,35 @@ class LiveListsTest {
         assertEquals(emptyList<String>(), guideIdsNear(emptyList(), 0))
     }
 
-    private fun named(vararg names: String) = names.mapIndexed { i, n -> ChannelEntity("s", "$i", n, i, null, "c", null, null, 0, 0) }
+    private fun numbered(vararg rows: Pair<Int, String>) =
+        rows.map { (n, name) -> ChannelEntity("s", "$n", name, n, null, "c", null, null, 0, 0) }
 
-    /** Canada under All Countries: CBC, CTV and Global lead, each kept together, before Prime and the rest. */
+    /** All Countries: by number, each Prime channel directly after the live channel it matches. */
     @Test
-    fun canadaLeadsWithItsNetworksGroupedTogether() {
-        val line = named(
-            "CA| PRIME: Movies 1", "CA| TSN 1", "CA| CTV Toronto HD", "CA| CBC Vancouver", "CA| Global Toronto", "CA| PRIME: Series",
-            "CA| CBC Toronto HD", "CA| CTV2 Barrie", "CA| Citytv Toronto", "CA| CBC News Network", "CA| Globalive Docs",
+    fun allChannelsSortByNumberWithPrimesAfterTheirChannel() {
+        val line = numbered(
+            310 to "FOOD NETWORK", 243 to "CA| PRIME: FOOD NETWORK RAW", 200 to "CA| TSN 1",
+            274 to "GLOBAL NEWS TORONTO", 192 to "CA| PRIME: GLOBAL NEWS TORONTO RAW",
         )
         assertEquals(
-            listOf(
-                "CA| CBC News Network", "CA| CBC Toronto HD", "CA| CBC Vancouver", "CA| CTV Toronto HD", "CA| CTV2 Barrie", "CA| Global Toronto",
-                "CA| Citytv Toronto", "CA| PRIME: Movies 1", "CA| TSN 1", "CA| PRIME: Series", "CA| Globalive Docs",
-            ),
-            networksFirst("Canada", line).map { it.name },
+            listOf("CA| TSN 1", "GLOBAL NEWS TORONTO", "CA| PRIME: GLOBAL NEWS TORONTO RAW", "FOOD NETWORK", "CA| PRIME: FOOD NETWORK RAW"),
+            numberWithPrimePairs(line).map { it.name },
         )
     }
 
-    /** The US networks lead; their sports and news channels stay with the cable channels. */
+    /** An unmatched Prime keeps its own number spot, and a Prime never pairs with another Prime. */
     @Test
-    fun usaLeadsWithItsNetworksButNotTheirCableChannels() {
-        val line = named("US| FOX Sports 1", "US| NBC New York", "US| Prime Video 1", "US| ABC Chicago", "US| FOX News", "US| FOX 5 New York", "US| ABC Boston", "US| The CW Detroit")
-        assertEquals(
-            listOf("US| ABC Boston", "US| ABC Chicago", "US| NBC New York", "US| FOX 5 New York", "US| The CW Detroit", "US| FOX Sports 1", "US| Prime Video 1", "US| FOX News"),
-            networksFirst("USA", line).map { it.name },
+    fun unmatchedPrimesKeepTheirNumberSpot() {
+        val line = numbered(
+            500 to "AMC", 243 to "PRIME: LIFETIME (CANADA) RAW", 100 to "PRIME: GLOBAL CALGARY RAW",
+            150 to "TSN 1", 200 to "PRIME: GLOBAL CALGARY HD", 192 to "PRIME: AMC CANADA RAW",
         )
-        // Other countries keep the provider's order.
-        assertEquals(line, networksFirst("India", line))
-        assertEquals(line, networksFirst(null, line))
+        assertEquals(
+            listOf(
+                "PRIME: GLOBAL CALGARY RAW", "TSN 1", "PRIME: GLOBAL CALGARY HD", "PRIME: LIFETIME (CANADA) RAW",
+                "AMC", "PRIME: AMC CANADA RAW",
+            ),
+            numberWithPrimePairs(line).map { it.name },
+        )
     }
 }

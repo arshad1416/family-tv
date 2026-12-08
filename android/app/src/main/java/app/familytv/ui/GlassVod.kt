@@ -698,7 +698,7 @@ private fun CollectionPage(
                 views.forEach { v -> GlassPill(v.label, { c.view = v; c.query = "" }, selected = v == view && q.length < 2, fontSize = 15.gsp, padH = 22.gx, padV = 9.gx) }
             }
             Spacer(Modifier.width(18.gx))
-            GlassSearchBox(c.query, { c.query = it }, "Search $title")
+            GlassSearchBox(c.query, { c.query = it }, "Search $title", result = if (c.query.trim().length >= 2) pageEntry() else null)
         }
         val shown = items
         when {

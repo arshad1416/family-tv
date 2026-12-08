@@ -499,7 +499,7 @@ private fun GlassTopBar(
             }
             if (query != null) {
                 Spacer(Modifier.width(18.gx))
-                GlassSearchBox(query.value, { query.value = it }, tab.searchHint)
+                GlassSearchBox(query.value, { query.value = it }, tab.searchHint, result = if (query.value.trim().length >= 2) pageEntry() else null)
             }
             // Who's watching, when this TV has viewers; OK picks another.
             if (onViewers != null) {
