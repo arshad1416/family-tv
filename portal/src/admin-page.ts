@@ -48,11 +48,15 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:7px 6px;
 .lfields{margin-top:6px}
 .addline{margin-top:4px;padding-top:12px;border-top:1px solid var(--line)}
 .cat.dragging{opacity:.85;background:var(--bg);position:relative;z-index:1}
+.scroll{overflow-x:auto}
+.bars{display:flex;align-items:flex-end;gap:2px;height:120px;padding-top:6px}
+.bar{flex:1 1 0;min-width:2px;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.bar i{display:block;background:var(--accent)}.bar i.f{background:var(--bad)}
 @media (max-width:700px){.wide{display:none}}
 </style>
 </head>
 <body>
-<header><h1>Family TV</h1><nav><button data-tab="devices" class="on">Devices</button><button data-tab="profiles">Profiles</button><button data-tab="lines">Lines</button><button data-tab="addons">Add-ons</button></nav></header>
+<header><h1>Family TV</h1><nav><button data-tab="devices" class="on">Devices</button><button data-tab="profiles">Profiles</button><button data-tab="lines">Lines</button><button data-tab="addons">Add-ons</button><button data-tab="usage">Usage &amp; errors</button></nav></header>
 <main id="app"></main>
 <script>
 const $ = (s, el = document) => el.querySelector(s);
@@ -110,10 +114,11 @@ async function renderDevices(version) {
     const cls = v ? (v.severity >= 3 ? "bad" : v.severity >= 1 ? "warn" : "on") : online ? "on" : "";
     const playing = d.status && d.status.playing ? "Watching " + esc(d.status.playing.title) : "";
     const err = d.status && d.status.lastError ? '<span class="err">Last error: ' + esc(d.status.lastError) + "</span>" : "";
+    const crash = d.status && d.status.lastCrash && d.status.lastCrash.at ? '<span class="err small">Crashed ' + esc(new Date(d.status.lastCrash.at).toLocaleString()) + "</span>" : "";
     html += '<div class="card"><div class="row"><strong class="name' + (cls ? " s-" + cls : "") + '">' + esc(d.nickname) + "</strong>" + (d.lock_message ? '<span class="badge" title="' + esc(d.lock_message) + '">Locked</span>' : "") + '<span class="muted small">' +
       esc(d.manufacturer) + " " + esc(d.model) + " · " + appName(d) + " " + esc(d.app_version) + " · " + esc(d.profile_name) + " · seen " + ago(d.last_seen) +
       '</span><span style="margin-left:auto"><button class="b" data-open="' + esc(d.id) + '">Details</button></span></div>' +
-      (playing || err ? '<div class="small" style="margin-top:6px">' + playing + " " + err + "</div>" : "") + guideLine(d.status && d.status.guide) +
+      (playing || err || crash ? '<div class="small" style="margin-top:6px">' + playing + " " + err + " " + crash + "</div>" : "") + guideLine(d.status && d.status.guide) +
       (v ? '<div class="small" style="margin-top:6px">Last check: <strong>' + esc(v.label) + "</strong> (" + ago(d.last_verdict_at) + ")</div>" : "") +
       '<div id="d-' + esc(d.id) + '"></div></div>';
   }
@@ -786,6 +791,36 @@ async function renderAddons(version) {
   };
 }
 
+let usageDays = 30;
+async function renderUsage(version) {
+  if (tab !== "usage") return;
+  version ??= ++renderVersion;
+  const u = await api("/api/admin/usage?days=" + usageDays);
+  if (version !== renderVersion || tab !== "usage" || !token) return;
+  const what = (r) => esc(r.screen) + " · " + esc(r.action) + (r.value ? " · " + esc(r.value) : "");
+  let html = '<div class="card"><div class="row"><h3 style="margin:0">Usage &amp; errors</h3><span style="margin-left:auto;display:flex;gap:6px">' +
+    [7, 30, 90, 365].map((n) => '<button class="b' + (n === u.days ? " p" : "") + '" data-days="' + n + '">' + n + " days</button>").join("") + "</span></div>" +
+    '<p class="muted small">Anonymous counts of screens, buttons and playback results, kept per day for a year. Never what was watched or searched.</p>' +
+    (u.statsOff.length ? '<p class="small warn">No usage stats from: ' + u.statsOff.map(esc).join(", ") + '. Tick "Usage stats (anonymous)" on the profile to start collecting.</p>' : "") + "</div>";
+  const max = Math.max(1, ...u.daily.map((d) => d.plays + d.fails));
+  html += '<div class="card"><h3 style="margin-top:0">Plays per day</h3>' + (u.daily.some((d) => d.plays || d.fails)
+    ? '<div class="bars">' + u.daily.map((d) => '<div class="bar" title="' + esc(d.day + ": " + d.plays + " plays, " + d.fails + " failed, " + d.errors + " errors, " + d.devices + " TVs") + '">' +
+        '<i class="f" style="height:' + (d.fails / max * 100) + '%"></i><i style="height:' + (d.plays / max * 100) + '%"></i></div>').join("") + "</div>" +
+      '<p class="muted small">Blue: plays started. Red: plays that failed. Hover a bar for the day.</p>'
+    : '<p class="muted">No plays recorded in this range yet.</p>') + "</div>";
+  html += '<div class="card"><h3 style="margin-top:0">By TV</h3>' + (u.perDevice.length ? '<div class="scroll"><table><tr><th>TV</th><th>Profile</th><th>App</th><th>Events</th><th>Plays</th><th>Failed</th><th>Last used</th></tr>' +
+    u.perDevice.map((r) => "<tr><td>" + esc(r.nickname) + "</td><td>" + esc(r.profileName) + "</td><td>" + esc(r.app) + "</td><td>" + esc(r.events) + "</td><td>" + esc(r.plays) + "</td><td>" + esc(r.fails) + "</td><td>" + esc(r.lastDay) + "</td></tr>").join("") + "</table></div>" : '<p class="muted">Nothing yet.</p>') + "</div>";
+  html += '<div class="card"><h3 style="margin-top:0">Most used</h3>' + (u.top.length ? '<div class="scroll"><table><tr><th>Screen · action · value</th><th>Count</th><th>TVs</th></tr>' +
+    u.top.map((r) => "<tr><td>" + what(r) + "</td><td>" + esc(r.n) + "</td><td>" + esc(r.devices) + "</td></tr>").join("") + "</table></div>" : '<p class="muted">Nothing yet.</p>') + "</div>";
+  html += '<div class="card"><h3 style="margin-top:0">Playback failures and errors</h3>' + (u.failures.length ? '<div class="scroll"><table><tr><th>What</th><th>Count</th><th>TVs</th></tr>' +
+    u.failures.map((r) => "<tr><td>" + esc(r.action) + (r.value ? " · " + esc(r.value) : "") + "</td><td>" + esc(r.n) + "</td><td>" + esc(r.devices) + "</td></tr>").join("") + "</table></div>" : '<p class="muted">None in this range.</p>') + "</div>";
+  html += '<div class="card"><h3 style="margin-top:0">Crashes</h3>' + (u.crashes.length ? '<div class="scroll"><table><tr><th>When</th><th>TV</th><th>Version</th><th>Trace</th></tr>' +
+    u.crashes.map((c) => "<tr><td>" + esc(new Date(c.at).toLocaleString()) + "</td><td>" + esc(c.nickname) + "</td><td>" + esc(c.appVersion) + "</td><td><details><summary>" +
+      esc(String(c.trace).split("\\n")[0].slice(0, 120)) + "</summary><pre>" + esc(c.trace) + "</pre></details></td></tr>").join("") + "</table></div>" : '<p class="muted">No crashes in this range.</p>') + "</div>";
+  $("#app").innerHTML = html;
+  document.querySelectorAll("[data-days]").forEach((b) => (b.onclick = () => { usageDays = Number(b.dataset.days); renderUsage(); }));
+}
+
 async function render() {
   const version = ++renderVersion;
   if (!token) return askToken();
@@ -793,7 +828,7 @@ async function render() {
   try {
     if (!Object.keys(verdicts).length) verdicts = await api("/api/admin/verdicts");
     if (version !== renderVersion || !token) return;
-    if (tab === "devices") await renderDevices(version); else if (tab === "lines") await renderLines(undefined, version); else if (tab === "addons") await renderAddons(version); else await renderProfiles(undefined, version);
+    if (tab === "devices") await renderDevices(version); else if (tab === "lines") await renderLines(undefined, version); else if (tab === "addons") await renderAddons(version); else if (tab === "usage") await renderUsage(version); else await renderProfiles(undefined, version);
   } catch (e) { if (token && version === renderVersion) $("#app").innerHTML = '<div class="card err">' + esc(e.message) + "</div>"; }
 }
 document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; render(); }));
