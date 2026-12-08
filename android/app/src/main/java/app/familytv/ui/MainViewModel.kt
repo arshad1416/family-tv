@@ -45,6 +45,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val diagnosing = MutableStateFlow(false)
 
     private var loop: Job? = null
+    /** False while another screen of the app (the player) covers the home: check-ins then only report status. */
+    @Volatile var inFront = true
     /** Portal commands that came in while lists were loading. */
     private var heldCommands: List<Command> = emptyList()
 
@@ -162,7 +164,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             is Screen.Syncing, Screen.Loading -> if (app.portal.cachedConfig != null) runCatching {
                 heldCommands += app.portal.heartbeat(PlaybackStatus.snapshot()).commands.orEmpty()
             }
-            is Screen.Ready -> runCatching {
+            // Under the player: keep the portal's view of the TV current, but leave commands, updates and the
+            // rest for when the home is back, so nothing interrupts what's playing.
+            is Screen.Ready -> if (!inFront) runCatching {
+                val hb = app.portal.heartbeat(PlaybackStatus.snapshot())
+                if (hb.paired) heldCommands += hb.commands.orEmpty()
+            } else runCatching {
                 val hb = app.portal.heartbeat(PlaybackStatus.snapshot())
                 // Unpaired in the portal: show the pairing code again (same device, no re-register).
                 if (!hb.paired) { boot(); return }
