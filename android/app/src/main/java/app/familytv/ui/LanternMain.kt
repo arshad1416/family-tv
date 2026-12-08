@@ -132,7 +132,7 @@ private fun LanternBoard(profile: Profile, who: String?, nav: SeriesNav) {
                                 onFocus = { tileFocus = c; lastCard.value = k },
                             ) {
                                 // The line's one connection goes to full screen.
-                                video.stop()
+                                video.stopForFullScreen()
                                 playLiveFrom(ctx, c, onNow)
                             }
                         }

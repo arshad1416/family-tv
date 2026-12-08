@@ -493,7 +493,7 @@ internal fun ChannelBrowser(
                                 onPick(i)
                                 away = backTo != null
                                 // The line's one connection goes to full screen.
-                                video.stop()
+                                video.stopForFullScreen()
                                 playLiveFrom(ctx, ch, channels)
                             }
                         }
