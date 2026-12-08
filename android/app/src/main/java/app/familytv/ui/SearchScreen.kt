@@ -29,6 +29,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
@@ -95,7 +96,10 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
     val box = if (enter) entry.requester else pill
     var searchTick by remember { mutableIntStateOf(0) }
     var searching by remember { mutableStateOf(false) }
+    var firstResultFocused by remember { mutableStateOf(false) }
     val column = rememberLazyListState()
+    // The first card of the first row carries this; onFocusChanged says whether the request landed.
+    val firstResultCard = Modifier.focusRequester(firstResult).onFocusChanged { firstResultFocused = it.isFocused }
 
     fun stopTyping() {
         keyboard?.hide()
@@ -159,22 +163,32 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
     fun searchFromField() {
         if (!fieldFocused || searching) return
         searching = true
+        firstResultFocused = false
         keyboard?.hide()
         typing = false
         runCatching { box.requestFocus() }
         searchTick++
     }
+    // The rows can arrive late or recompose after the first request (programmes, the keyboard
+    // hiding), so keep requesting the first result and hold it a few frames once it lands.
     LaunchedEffect(searchTick, r.q) {
         if (searchTick == 0 || !settled) return@LaunchedEffect
-        repeat(20) {
-            delay(50)
-            if (runCatching { firstResult.requestFocus() }.isSuccess) {
-                searching = false
-                return@LaunchedEffect
+        var settledFrames = 0
+        repeat(190) {
+            if (firstResultFocused) {
+                if (++settledFrames >= 6) {
+                    searching = false
+                    return@LaunchedEffect
+                }
+            } else {
+                settledFrames = 0
+                runCatching { column.scrollToItem(0) }
+                runCatching { firstResult.requestFocus() }
             }
+            withFrameNanos { }
         }
         searching = false
-        focusManager.moveFocus(FocusDirection.Down)
+        if (!firstResultFocused) focusManager.moveFocus(FocusDirection.Down)
     }
 
     val touch = LocalFormFactor.current.touch
@@ -255,7 +269,7 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
                         itemsIndexed(r.channels, key = { _, c -> "${c.sourceId}/${c.streamId}" }) { i, c ->
                             ChannelCard(
                                 c, c.epgId?.let { progs[it] }?.firstOrNull(),
-                                modifier = if (firstRow == "ch" && i == 0) Modifier.focusRequester(firstResult) else Modifier,
+                                modifier = if (firstRow == "ch" && i == 0) firstResultCard else Modifier,
                                 favourite = Favourites.key(Kind.LIVE, c.sourceId, c.streamId) in favKeys,
                                 onFavourite = { toggleFavourite(ctx, Kind.LIVE, c.sourceId, c.streamId, c.name) },
                             ) { log.picked(i); playLiveFrom(ctx, c, r.channels) }
@@ -265,7 +279,7 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
                 if (onTv.isNotEmpty()) item("tv/$q") {
                     Shelf("On TV") {
                         itemsIndexed(onTv, key = { _, h -> "${h.programme.epgId}/${h.programme.start}" }) { i, h ->
-                            ProgrammeCard(h, if (firstRow == "tv" && i == 0) Modifier.focusRequester(firstResult) else Modifier) { openProgramme(ctx, menus, h) }
+                            ProgrammeCard(h, if (firstRow == "tv" && i == 0) firstResultCard else Modifier) { openProgramme(ctx, menus, h) }
                         }
                     }
                 }
@@ -274,7 +288,7 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
                         itemsIndexed(films, key = { _, g -> g.key }) { i, g ->
                             val focus = when {
                                 nav.back == g.key -> entryPoint()
-                                firstRow == "mv" && i == 0 -> Modifier.focusRequester(firstResult)
+                                firstRow == "mv" && i == 0 -> firstResultCard
                                 else -> Modifier
                             }
                             MovieCard(g, focus, profile = profile, visible = movies, favKeys = favKeys, progress = progress)
@@ -287,7 +301,7 @@ fun SearchScreen(vm: MainViewModel, profile: Profile) {
                             val on = showFavs.has(g)
                             val focus = when {
                                 nav.back == g.key -> entryPoint()
-                                firstRow == "se" && i == 0 -> Modifier.focusRequester(firstResult)
+                                firstRow == "se" && i == 0 -> firstResultCard
                                 else -> Modifier
                             }
                             PosterCard(

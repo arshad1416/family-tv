@@ -13,6 +13,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
@@ -182,6 +183,40 @@ class ClassicSettingsFocusTest {
         val field = focused()
         assertEquals("New group then OK", "Name", field?.text())
         assertFalse("The name box starts typing by itself", field!!.typing())
+    }
+
+    @Test
+    fun okOnNewGroupInTheRealShellLandsOnTheNameBoxWithoutJumpingToTheTop() {
+        app.glassPrefs.setDesign(Design.CLASSIC)
+        Tv.design = Design.CLASSIC
+        rule.setContent { HomeScreen(MainViewModel(app), DeviceConfig(paired = true, profile = Profile())) }
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Settings"), 20_000)
+        rule.waitForIdle()
+        val gear = rule.onNode(hasContentDescription("Settings") and hasClickAction())
+        gear.requestFocus()
+        gear.performClick()
+        rule.waitUntilAtLeastOneExists(hasText("New group") and isFocusable(), 20_000)
+        rule.waitForIdle()
+        var steps = 0
+        while (focused()?.text() != "New group" && steps++ < 80) press(Key.DirectionDown)
+        assertEquals("Down to New group", "New group", focused()?.text())
+        // Down only moves focus here; scroll Settings to Channel groups so the test starts where the viewer is.
+        rule.onNode(hasText("New group") and isFocusable()).performScrollTo()
+        rule.waitForIdle()
+        val classic = rule.onNode(hasText("Classic", substring = true) and hasClickAction())
+        assertTrue("Settings starts at the top", classic.fetchSemanticsNode().boundsInRoot.isEmpty)
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        val field = focused()
+        assertEquals("New group then OK", "Name", field?.text())
+        assertFalse("The name box starts typing by itself", field!!.typing())
+        assertFalse("Classic still has focus", classic.fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.Focused) { false } == true)
+        assertTrue("Settings jumped to the top", classic.fetchSemanticsNode().boundsInRoot.isEmpty)
+        press(Key.DirectionDown)
+        assertEquals("Down from the name box", "Cancel", focused()?.text())
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        assertEquals("Cancel then focus", "New group", focused()?.text())
     }
 
     @Test

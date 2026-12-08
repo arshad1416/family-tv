@@ -128,7 +128,10 @@ internal fun ChannelGroupsPanel() {
                     want = back
                 })
             }
-        } else if (setup.groups.size < ChannelSetupRules.MAX_GROUPS) {
+        }
+        // While creating, keep the button that was just pressed until the name box holds focus: removing it
+        // while focused lets the page's focus restorer jump to its entry point and scroll Settings to the top.
+        if (setup.groups.size < ChannelSetupRules.MAX_GROUPS && ((target == null && !creating) || (creating && at != NAME_BOX))) {
             // The name field only appears on asking, so Settings has one text field to move through, not two.
             TvButton("New group", { creating = true }, tracked(NEW_GROUP))
         }
