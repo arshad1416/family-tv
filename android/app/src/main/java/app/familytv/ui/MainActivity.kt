@@ -8,6 +8,9 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +72,9 @@ import java.util.Calendar
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
+    // The check-in loop lives as long as the app is in front, not just this screen: the player covers it while
+    // something plays, and the portal must still see the TV as on (it was dropping to one check-in per 30 min).
+    private val appGone = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) vm.stop() }
     private var message by mutableStateOf<String?>(null)
     private val exit = HoldBackToExit(this)
     /** Phones and tablets: the player at the top of this screen (TV uses [PlayerActivity]). */
@@ -104,6 +110,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ProcessLifecycleOwner.get().lifecycle.addObserver(appGone)
         Perf.activityCreated()
         Perf.watchFrames(this)
         if (savedInstanceState == null) splash = Splash.choice(app.portal.cachedConfig?.profile?.splash, Calendar.getInstance().get(Calendar.MONTH) + 1)
@@ -202,6 +209,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        vm.inFront = true
         vm.start()
         dock.onStart()
     }
@@ -214,11 +222,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         dock.onStop()
-        vm.stop()
+        // Covered by the player (or leaving the app: then appGone stops the loop a moment later).
+        vm.inFront = false
         super.onStop()
     }
 
     override fun onDestroy() {
+        ProcessLifecycleOwner.get().lifecycle.removeObserver(appGone)
         dock.close()
         super.onDestroy()
     }
