@@ -108,7 +108,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--s
 .attn .t{font-size:15px;font-weight:600}
 .attn .d{font-size:13px;color:var(--muted);margin-top:2px}
 .playing{display:flex;align-items:center;gap:10px;padding:8px 0}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}.dot.off{background:#A8A093}.dot.on{background:var(--ok)}.dot.glow{animation:glow 2s ease-in-out infinite}.dot.watch{background:#22C55E;color:#22C55E}.dot.exp{background:#EF4444;color:#EF4444}.dot.soon{background:#F97316;color:#F97316}@keyframes glow{0%,100%{box-shadow:0 0 0 0 currentColor,0 0 4px 1px currentColor}50%{box-shadow:0 0 0 3px transparent,0 0 10px 3px currentColor}}@media (prefers-reduced-motion:reduce){.dot.glow{animation:none;box-shadow:0 0 6px 2px currentColor}}.tvdot{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--rowline)}.tvdot:first-of-type{border-top:0}.tvdot .ln{display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:12px;color:var(--muted)}.legend span{display:flex;align-items:center;gap:6px}
 .week{display:flex;align-items:flex-end;gap:8px;height:96px;margin-top:16px}
 .week .c{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
 .week i{display:block;width:100%;max-width:28px;border-radius:5px 5px 0 0;background:var(--amber)}
@@ -1007,10 +1007,18 @@ function homeAttention(items) {
 }
 
 function homeSide(usage) {
-  const now = devices.map(tvInfo).filter((i) => i.playing);
+  // Every TV with a status dot: green glowing while watching, green when on, grey when off; and a dot for its line when it has expired (red) or ends within 30 days (orange).
+  const order = (i) => (i.playing ? 0 : i.online ? 1 : 2);
+  const tvs = devices.map(tvInfo).sort((a, b) => order(a) - order(b) || String(a.d.nickname || "").localeCompare(String(b.d.nickname || "")));
   const days = usage ? dayRange(usage.daily).slice(-7) : [], max = Math.max(1, ...days.map((d) => d.plays));
-  return h\`<section class="card pad"><h2 style="font-size:17px;margin-bottom:8px">Watching now</h2>\${now.length ? now.map((i) => h\`<div class="playing"><span class="dot"></span><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600"><a href="#/tvs/\${i.d.id}" style="color:inherit">\${i.d.nickname}</a></div><div class="small muted">\${i.playing.title || "Something"}</div></div>
-      <span class="small muted">\${typeof i.playing.since === "number" && i.playing.since > 0 ? fmtClock(i.playing.since) : ""}</span></div>\`) : h\`<p class="muted small" style="margin:0">Nothing is playing right now.</p>\`}</section>
+  const tvDot = (i) => i.playing ? h\`<span class="dot glow watch" role="img" aria-label="Watching"></span>\` : i.online ? h\`<span class="dot on" role="img" aria-label="On"></span>\` : h\`<span class="dot off" role="img" aria-label="Off"></span>\`;
+  const lineDot = (d) => {
+    const l = lineOfDevice(d);
+    if (!l || l.daysLeft == null || l.daysLeft > 30) return "";
+    return l.daysLeft < 0 ? h\`<span class="ln rk-bad"><span class="dot glow exp" aria-hidden="true"></span>Expired</span>\` : h\`<span class="ln" style="color:var(--warn)"><span class="dot glow soon" aria-hidden="true"></span>\${plural(l.daysLeft, "day")} left</span>\`;
+  };
+  return h\`<section class="card pad"><h2 style="font-size:17px;margin-bottom:8px">TVs</h2>\${tvs.length ? tvs.map((i) => h\`<div class="tvdot">\${tvDot(i)}<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600"><a href="#/tvs/\${i.d.id}" style="color:inherit">\${i.d.nickname}</a></div><div class="small muted">\${i.playing ? (i.playing.title || "Watching") + (typeof i.playing.since === "number" && i.playing.since > 0 ? " · since " + fmtClock(i.playing.since) : "") : i.online ? "On, nothing playing" : "Off · seen " + ago(i.d.last_seen)}</div></div>\${lineDot(i.d)}</div>\`) : h\`<p class="muted small" style="margin:0">No TVs yet.</p>\`}
+      <div class="legend"><span><span class="dot watch"></span>Watching</span><span><span class="dot on"></span>On</span><span><span class="dot off"></span>Off</span><span><span class="dot exp"></span>Line expired</span><span><span class="dot soon"></span>Line ends within 30 days</span></div></section>
     <section class="card pad"><div class="row" style="align-items:baseline"><h2 style="font-size:17px">Plays, last 7 days</h2><a href="#/insights" class="small" style="margin-left:auto">Insights</a></div>
     \${days.length ? h\`<div class="week" role="img" aria-label="\${days.map((d) => weekday(d.day) + ": " + d.plays + " plays, " + d.fails + " failed").join("; ")}">\${days.map((d) => h\`<div class="c"><i class="f" style="height:\${Math.min(40, d.fails * 6)}px"></i><i style="height:\${Math.max(d.plays ? 3 : 0, Math.round(d.plays / max * 64))}px"></i><span>\${weekday(d.day)}</span></div>\`)}</div>
       <p class="hint">Amber: plays. Red: failed plays.</p>\` : h\`<p class="muted small">\${usage ? "No plays recorded this week yet." : "No usage numbers yet."}</p>\`}</section>\`;
